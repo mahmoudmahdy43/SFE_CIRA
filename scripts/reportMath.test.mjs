@@ -9,6 +9,7 @@ import * as sp from '../src/features/reports/specialityMath.ts'
 import * as st from '../src/features/strategy/strategyMath.ts'
 import * as jt from '../src/features/reports/jointMath.ts'
 import * as cv from '../src/features/reports/coverageMath.ts'
+import * as ep from '../src/features/reports/employeePerfMath.ts'
 import * as ch from '../src/features/reports/coachingMath.ts'
 import * as cr from '../src/features/uploads/coaching/coachingResult.ts'
 import * as sm from '../src/features/reports/salesMath.ts'
@@ -744,5 +745,14 @@ t('sales: action list - reason text, percent scale detection, field join, orderi
   assert.equal(sm.rangeText('2026-07-01', '2026-09-01'), 'Jul - Sep 2026'); assert.equal(sm.rangeText('2026-09-01', '2026-09-01'), 'Sep 2026')
   const x = sr.splitRejected(['territory not found: Box 1', 'territory not found: Box 1', 'bad month'])
   assert.deepEqual(x.notFound, [{ name: 'Box 1', count: 2 }]); assert.deepEqual(x.other, ['bad month'])
+})
+t('employee performance: Field / Non Field / Missing Days columns come right after Actual Day', () => {
+  const ids = ep.PERF_COLS.map((x) => x.id)
+  assert.deepEqual(ids.slice(3, 8), ['rep', 'days', 'field', 'nonfield', 'missing'])
+  const r = ep.toPerfRow({ rep_id: 1, actual_days: 11, field_days: 9, non_field_days: 1, missing_days: 2 })
+  assert.deepEqual([r.field_days, r.non_field_days, r.missing_days], [9, 1, 2])
+  assert.equal(ep.toPerfRow({ rep_id: 1 }).missing_days, null) // supabase/99 not installed yet: columns stay empty
+  const flat = ep.exportPerfFlat([r])[0]
+  assert.deepEqual([flat['Field Days'], flat['Non Field Days'], flat['Missing Days']], [9, 1, 2])
 })
 console.log(`\n${n} tests passed`)

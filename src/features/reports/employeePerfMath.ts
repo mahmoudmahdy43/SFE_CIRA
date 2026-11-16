@@ -24,6 +24,10 @@ const HEAD_COVER = '#9DC3E6'
 export interface PerfRow extends RepIdentity {
   line_name: string | null
   actual_days: number | null
+  /** PM days with a visit-day / Office Work + Activity / open days with no visit, from employee_perf_days (null until supabase/99 is run). */
+  field_days: number | null
+  non_field_days: number | null
+  missing_days: number | null
   total_visits: number | null
   target_cr: number | null
   actual_cr: number | null
@@ -53,6 +57,9 @@ export function toPerfRow(r: Record<string, unknown>): PerfRow {
     hire_date: str(r.hire_date),
     line_name: str(r.line_name),
     actual_days: numOrNull(r.actual_days),
+    field_days: numOrNull(r.field_days),
+    non_field_days: numOrNull(r.non_field_days),
+    missing_days: numOrNull(r.missing_days),
     total_visits: numOrNull(r.total_visits),
     target_cr: numOrNull(r.target_cr),
     actual_cr: numOrNull(r.actual_cr),
@@ -89,6 +96,9 @@ export const PERF_COLS: PerfCol[] = [
   { id: 'box', header: 'Box', group: 'ident', kind: 'text', width: 20, value: (r) => r.box },
   { id: 'rep', header: 'MD Name', group: 'ident', kind: 'text', width: 28, value: (r) => r.rep_name },
   { id: 'days', header: 'Actual Day', group: 'ident', kind: 'int', width: 10, value: (r) => r.actual_days },
+  { id: 'field', header: 'Field Days', group: 'ident', kind: 'int', width: 10, value: (r) => r.field_days },
+  { id: 'nonfield', header: 'Non Field Days', group: 'ident', kind: 'int', width: 11, value: (r) => r.non_field_days },
+  { id: 'missing', header: 'Missing Days', group: 'ident', kind: 'int', width: 11, value: (r) => r.missing_days },
   { id: 'visits', header: 'Total Visits', group: 'call', kind: 'int', width: 10, value: (r) => r.total_visits },
   { id: 'target', header: 'Target CR', group: 'call', kind: 'cr', width: 10, value: (r) => r.target_cr },
   { id: 'actual', header: 'Actual CR', group: 'call', kind: 'cr', width: 10, value: (r) => r.actual_cr },
@@ -130,7 +140,7 @@ export function perfTitle(from: string, to: string): string {
 
 export const perfFileName = (from: string, to: string): string => `Employee_performance_${from}_to_${to}`
 
-/** CSV / flat rows: the 13 columns in order. */
+/** CSV / flat rows: every column in order. */
 export function exportPerfFlat(rows: PerfRow[]): Record<string, string | number | null>[] {
   return rows.map((r) => Object.fromEntries(PERF_COLS.map((c) => [c.header, c.kind === 'pct' && typeof c.value(r) === 'number' ? Math.round((c.value(r) as number) * 100) / 100 : c.value(r)])))
 }

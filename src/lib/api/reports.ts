@@ -100,8 +100,16 @@ export async function fetchManagerReport(month: string): Promise<ManagerRow[]> {
 
 /** One row per rep for a day range, PM shift only (employee_performance_range, admin-gated; coverage is computed on the visits inside the range). */
 export async function fetchEmployeePerformance(from: string, to: string): Promise<PerfRow[]> {
-  const rows = await rpc<Raw[] | null>('employee_performance_range', { p_from: from, p_to: to })
-  return (rows ?? []).map(toPerfRow)
+  const [rows, days] = await Promise.all([
+    rpc<Raw[] | null>('employee_performance_range', { p_from: from, p_to: to }),
+    // Field / Non Field / Missing days (supabase/99). If it is not installed yet the report still loads, those columns stay empty.
+    rpc<Raw[] | null>('employee_perf_days', { p_from: from, p_to: to }).catch(() => null),
+  ])
+  const byRep = days ? new Map(days.map((d) => [Number(d.rep_id), d])) : null
+  return (rows ?? []).map((r) => {
+    const d = byRep ? byRep.get(Number(r.rep_id)) : undefined
+    return toPerfRow(byRep ? { ...r, field_days: d?.field_days ?? 0, non_field_days: d?.non_field_days ?? 0, missing_days: d?.missing_days ?? 0 } : r)
+  })
 }
 
 /** List doctors (Clinic + Poly Clinic) with zero visits in the range, per rep (employee_uncovered_doctors). Pages through the RPC 1,000 rows at a time. */
