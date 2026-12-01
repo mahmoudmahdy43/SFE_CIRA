@@ -9,12 +9,20 @@ import { downloadXlsx } from '../../lib/xlsxExport'
 import { useAsync } from '../dashboard/useAsync'
 import { ReportToolbar } from './ReportToolbar'
 import { filterRows, managerOptions, type ReportFilters } from './reportMath'
-import { SHIFTS, SHIFT_NAME, buildColumns, buildLayout, cellOf, exportRows, fmtStat, statsFileName } from './visitsStatsMath'
+import { SHIFT_NAME, buildColumns, buildLayout, cellOf, exportRows, fmtStat, statsFileName } from './visitsStatsMath'
 
 const NO_HIDDEN = new Set<string>()
 const BLOCK_FILL = { am: '#FFE699', pm: '#C6E0B4', ph: '#BDD7EE' } as const
 const HEAD = '#DDE6F5'
 const SCREEN = buildColumns().filter((c) => c.show)
+/** Shift label above each run of consecutive columns of the same shift (visits of AM, PM, PH, then days of AM, PM, PH). */
+const RUNS = SCREEN.reduce<{ block: Exclude<(typeof SCREEN)[number]['block'], ''>; span: number }[]>((out, c) => {
+  if (c.block === '') return out
+  const last = out[out.length - 1]
+  if (last && last.block === c.block) last.span++
+  else out.push({ block: c.block, span: 1 })
+  return out
+}, [])
 
 /** Reports → Visits Statistics: follows the global From / To range; managers carry their team's totals with the reps underneath. */
 export function VisitsStatisticsTab({ lines, filters, onFilters }: {
@@ -58,8 +66,8 @@ export function VisitsStatisticsTab({ lines, filters, onFilters }: {
               <thead>
                 <tr>
                   <th colSpan={SCREEN.filter((c) => c.block === '').length} className="sticky top-0 z-20 h-7 border-b border-r" style={{ background: HEAD }} />
-                  {SHIFTS.map((s) => (
-                    <th key={s} colSpan={SCREEN.filter((c) => c.block === s).length} className="sticky top-0 z-20 h-7 border-b border-r px-2 py-1 text-center text-xs font-bold" style={{ background: BLOCK_FILL[s] }}>{SHIFT_NAME[s]}</th>
+                  {RUNS.map((r, i) => (
+                    <th key={`${r.block}${i}`} colSpan={r.span} className="sticky top-0 z-20 h-7 border-b border-r px-2 py-1 text-center text-xs font-bold" style={{ background: BLOCK_FILL[r.block] }}>{SHIFT_NAME[r.block]}</th>
                   ))}
                 </tr>
                 <tr>
