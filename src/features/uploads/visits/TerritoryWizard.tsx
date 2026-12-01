@@ -11,6 +11,7 @@ import RawActivitiesResult from '../absence/RawActivitiesResult'
 import RawOfficeWorkResult from '../absence/RawOfficeWorkResult'
 import { loadRawActivities } from '../absence/rawActivitiesLoad'
 import { loadRawOfficeWork } from '../absence/rawOfficeWorkLoad'
+import CrmPullPanel from './CrmPullPanel'
 import RawVisitsResult from './RawVisitsResult'
 import { loadVisitsGps, type GpsOutcome } from './gpsLoad'
 import type { GpsFile } from './gpsParse'
@@ -291,6 +292,7 @@ export default function TerritoryWizard({ onExit }: { onExit: () => void }) {
             <span className="text-xs text-muted-foreground">Each file is recognised by its columns. The GPS is added after the visits are loaded. Read in your browser; only parsed rows are sent.</span>
             <input ref={inputRef} id="territory-files" type="file" multiple accept=".xls,.html,.htm,.txt" className="sr-only" onChange={(e) => void onFiles(e.target.files)} />
           </label>
+          <CrmPullPanel onFiles={(f) => void onFiles(f)} />
         </Card>
       )}
 
