@@ -121,6 +121,7 @@ export function fmtStat(kind: ColKind, v: string | number | null): string {
   if (typeof v === 'string') return v
   if (kind === 'pct') return `${(v * 100).toFixed(1)}%`
   if (kind === 'rate') return v.toFixed(2)
+  if (!Number.isInteger(v)) return v.toLocaleString('en-US', { maximumFractionDigits: 1 })  // pharmacy half days
   return v.toLocaleString('en-US')
 }
 

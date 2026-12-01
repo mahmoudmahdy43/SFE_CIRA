@@ -5,15 +5,18 @@
 --   Double   = the visit also has a manager row (same visit_key);                Single = the rest.
 --   Days (rep_day_shift, so they agree with Call Rate):
 --     working = slots, vac = leave, ow = office work, act = activity, field = days with visits, missing = open days with none.
---     AM uses the AM slots, PM the PM slots, PH the PM slots (pharmacy follows the PM calendar): worked / missing by ph_status.
+--     AM uses the AM slots, PM the PM slots. PH (pharmacy) counts HALF a day per open slot (AM and PM), so:
+--       OW / Activity / leave in one shift -> the day counts 0.5 (the other shift is open); the whole day closed -> 0;
+--       Thursday (no PM slot) -> 0.5.  worked / missing by ph_status (a pharmacy visit that day), exactly like Call Rate.
 -- Identity (territory, manager, line) comes from the rep's org row of the latest month inside the range.
 -- Read only, admin only. Safe to re-run.
 -- =====================================================================
-create or replace function visits_statistics_range(p_from date, p_to date)
+drop function if exists visits_statistics_range(date, date);
+create function visits_statistics_range(p_from date, p_to date)
 returns table (
   rep_id int, line_id int, line_name text, manager_id int, manager text, box text, rep_code text, rep_name text, hire_date date,
   shift text, visits int, planned int, direct int, single_v int, double_v int,
-  working int, vac int, ow int, act int, field int, missing int)
+  working numeric, vac numeric, ow numeric, act numeric, field numeric, missing numeric)
 language plpgsql stable security definer set search_path = public as $$
 begin
   perform assert_admin();
@@ -45,14 +48,15 @@ begin
   ),
   ds as (
     select s.rep_id, x.sh,
-           (count(*))::int as working,
-           (count(*) filter (where s.status = 'leave'))::int as vac,
-           (count(*) filter (where s.status = 'office_work'))::int as ow,
-           (count(*) filter (where s.status = 'activity'))::int as act,
-           (count(*) filter (where case when x.sh = 'PH' then s.ph_status = 'worked' else s.status = 'worked' end))::int as field,
-           (count(*) filter (where case when x.sh = 'PH' then s.ph_status = 'missing' else s.status = 'missing' end))::int as missing
+           -- PH = both slots at half weight
+           (count(*))::numeric / case when x.sh = 'PH' then 2 else 1 end as working,
+           (count(*) filter (where s.status = 'leave'))::numeric / case when x.sh = 'PH' then 2 else 1 end as vac,
+           (count(*) filter (where s.status = 'office_work'))::numeric / case when x.sh = 'PH' then 2 else 1 end as ow,
+           (count(*) filter (where s.status = 'activity'))::numeric / case when x.sh = 'PH' then 2 else 1 end as act,
+           (count(*) filter (where case when x.sh = 'PH' then s.ph_status = 'worked' else s.status = 'worked' end))::numeric / case when x.sh = 'PH' then 2 else 1 end as field,
+           (count(*) filter (where case when x.sh = 'PH' then s.ph_status = 'missing' else s.status = 'missing' end))::numeric / case when x.sh = 'PH' then 2 else 1 end as missing
     from rep_day_shift s
-    join (values ('AM', 'AM'), ('PM', 'PM'), ('PM', 'PH')) x(src, sh) on x.src = s.shift
+    join (values ('AM', 'AM'), ('PM', 'PM'), ('AM', 'PH'), ('PM', 'PH')) x(src, sh) on x.src = s.shift
     where s.day between p_from and p_to
     group by 1, 2
   )

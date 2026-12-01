@@ -52,7 +52,7 @@ export function VisitsStatisticsTab({ lines, filters, onFilters }: {
       />
       <p className="text-xs text-muted-foreground">
         Visits are counted once (a double visit is one visit). Plan Accuracy = visits from the plan ÷ all visits. Call Rate = Visits ÷ (Actual Field Days + Missing Days).
-        PH = pharmacy (follows the PM working days). The Excel file adds Achieved, Direct, Single, Double, Vac., OW and Act.
+        PH = pharmacy: each open shift counts half a day (OW / Activity / leave in one shift or a closed Thursday PM = half a day; a full closed day = 0). The Excel file adds Achieved, Direct, Single, Double, Vac., OW and Act.
       </p>
       {data.error ? (
         <div className="rounded-card border bg-card"><ErrorState message={data.error} onRetry={data.reload} /></div>
