@@ -10,6 +10,7 @@
     "test:reports": "node scripts/reportMath.test.mjs",
     "test:list": "node scripts/listUpload.test.mjs",
     "test:visits-stats": "node scripts/visitsStats.test.mjs",
+    "test:ft-coaching": "node --test scripts/ftCoaching.test.mjs",
     "test:crm-plan": "node scripts/crmPlan.test.mjs && node scripts/coachingCrm.test.mjs",
     "test:list-cleaning": "node scripts/listCleaning.test.mjs",
     "test:vacancies": "node scripts/vacantManagers.test.mjs",

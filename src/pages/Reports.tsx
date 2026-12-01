@@ -20,6 +20,7 @@ import { SpecialityMixTab } from '../features/reports/SpecialityMixTab'
 import { JointDaysTab } from '../features/reports/JointDaysTab'
 import { ManagerCoverageTab } from '../features/reports/ManagerCoverageTab'
 import { CoachingTab } from '../features/reports/CoachingTab'
+import { CoachingFtTab } from '../features/reports/CoachingFtTab'
 import { SalesTab } from '../features/reports/SalesTab'
 import { SalesByEmployeeTab } from '../features/reports/SalesByEmployeeTab'
 import { SuspiciousTab } from '../features/reports/SuspiciousTab'
@@ -57,6 +58,7 @@ export default function Reports() {
           <TabsTrigger value="joint-days">Manager Joint Days</TabsTrigger>
           <TabsTrigger value="manager-coverage">Manager Coverage</TabsTrigger>
           <TabsTrigger value="coaching">Coaching</TabsTrigger>
+          <TabsTrigger value="coaching-ft">Coaching FT vs Manager</TabsTrigger>
           <TabsTrigger value="sales">Sales</TabsTrigger>
           {role === 'admin' && <TabsTrigger value="sales-by-employee">Sales by Employee</TabsTrigger>}
           <TabsTrigger value="speciality-roi">Speciality ROI</TabsTrigger>
@@ -74,6 +76,7 @@ export default function Reports() {
         <TabsContent value="joint-days"><ErrorBoundary label="joint-days report" resetKey={tab}><JointDaysTab {...shared} /></ErrorBoundary></TabsContent>
         <TabsContent value="manager-coverage"><ErrorBoundary label="manager-coverage report" resetKey={tab}><PeriodBanner monthly own className="mb-3" /><ManagerCoverageTab {...shared} /></ErrorBoundary></TabsContent>
         <TabsContent value="coaching"><ErrorBoundary label="coaching report" resetKey={tab}><PeriodBanner monthly own className="mb-3" /><CoachingTab {...shared} /></ErrorBoundary></TabsContent>
+        <TabsContent value="coaching-ft"><ErrorBoundary label="coaching-ft report" resetKey={tab}><CoachingFtTab {...shared} /></ErrorBoundary></TabsContent>
         <TabsContent value="sales"><ErrorBoundary label="sales report" resetKey={tab}><SalesTab {...shared} /></ErrorBoundary></TabsContent>
         {role === 'admin' && <TabsContent value="sales-by-employee"><ErrorBoundary label="sales-by-employee report" resetKey={tab}><SalesByEmployeeTab lines={lines.data ?? []} /></ErrorBoundary></TabsContent>}
         <TabsContent value="speciality-roi"><ErrorBoundary label="speciality-roi report" resetKey={tab}><SpecialityRoiTab /></ErrorBoundary></TabsContent>
