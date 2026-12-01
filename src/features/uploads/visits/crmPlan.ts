@@ -37,13 +37,13 @@ export function chunkRange(from: string, to: string, days = CHUNK_DAYS): { from:
 }
 
 /** One visits job (and one GPS job when asked) per line and chunk, visits first so the GPS finds them. Pure, deterministic order. */
-export function buildJobs(lines: number[], from: string, to: string, withGps: boolean): { job: CrmJob; line: number }[] {
+export function buildJobs(lines: number[], from: string, to: string, withGps: boolean, gpsOnly = false): { job: CrmJob; line: number }[] {
   const out: { job: CrmJob; line: number }[] = []
   for (const l of CRM_LINES) {
     if (!lines.includes(l.line)) continue
     for (const c of chunkRange(from, to)) {
-      out.push({ job: { kind: 'visits', team: l.team, ...c }, line: l.line })
-      if (withGps) out.push({ job: { kind: 'gps', team: l.team, ...c }, line: l.line })
+      if (!gpsOnly) out.push({ job: { kind: 'visits', team: l.team, ...c }, line: l.line })
+      if (withGps || gpsOnly) out.push({ job: { kind: 'gps', team: l.team, ...c }, line: l.line })
     }
   }
   return out

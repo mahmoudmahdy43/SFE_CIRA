@@ -50,8 +50,10 @@ export function parseGpsFile(name: string, text: string): GpsFile {
   if (!/Actual\s+Visits\s+Report/i.test(title)) {
     return { ...base, fatal: `${name} is not a CRM Actual Visits Report (caption “Actual Visits Report …” expected).` }
   }
-  const visits = sectionOf(text, 'Visits')
-  if (!/Device\s+Deviation/i.test(visits)) {
+  // Clinics are in the 'Visits' section; pharmacies in 'Pharmacies Visits' (its header has no Device Deviation title, but its rows carry the same cell).
+  const clinics = sectionOf(text, 'Visits')
+  const pharmacies = sectionOf(text, 'Pharmacies Visits')
+  if (!/Device\s+Deviation/i.test(clinics) && !DEVIATION.test(cleanText(pharmacies))) {
     return { ...base, fatal: `${name} has no “Device Deviation” column in its Visits section: it is not a GPS report.` }
   }
   const r = /From\s+(\d{4}-\d\d-\d\d)\s+To\s+(\d{4}-\d\d-\d\d)/i.exec(title)
@@ -63,7 +65,7 @@ export function parseGpsFile(name: string, text: string): GpsFile {
   let noCoords = 0
   let nanDeviation = 0
   let duplicates = 0
-  for (const piece of visits.split(ROW_SPLIT).slice(1)) {
+  for (const piece of [clinics, pharmacies].flatMap((sec) => sec.split(ROW_SPLIT).slice(1))) {
     const id = VISIT_ID.exec(piece)?.[1]
     if (!id) continue
     visitRows++

@@ -13,6 +13,7 @@ export default function CrmPullPanel({ onFiles }: { onFiles: (files: File[]) => 
   const [from, setFrom] = useState(addDaysIso(todayIso(), -7))
   const [to, setTo] = useState(addDaysIso(todayIso(), -1))
   const [withGps, setWithGps] = useState(true)
+  const [gpsOnly, setGpsOnly] = useState(false)
   const [busy, setBusy] = useState(false)
   const [prog, setProg] = useState<{ done: number; total: number; label: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -42,7 +43,7 @@ export default function CrmPullPanel({ onFiles }: { onFiles: (files: File[]) => 
     setError(null); setFailed([]); setBusy(true)
     abort.current = new AbortController()
     try {
-      const out = await pullFromCrm(lines, from, to, withGps, setProg, abort.current.signal)
+      const out = await pullFromCrm(lines, from, to, withGps, setProg, abort.current.signal, gpsOnly)
       setFailed(out.failed)
       if (out.files.length === 0) setError('The CRM returned nothing. Check the credentials secret and the dates.')
       else onFiles(out.files)
@@ -68,7 +69,8 @@ export default function CrmPullPanel({ onFiles }: { onFiles: (files: File[]) => 
         </fieldset>
         <label className="text-xs">From <Input type="date" value={from} disabled={busy} onChange={(e) => setFrom(e.target.value)} className="mt-1 w-40" /></label>
         <label className="text-xs">To <Input type="date" value={to} disabled={busy} onChange={(e) => setTo(e.target.value)} className="mt-1 w-40" /></label>
-        <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={withGps} disabled={busy} onChange={(e) => setWithGps(e.target.checked)} /> Include GPS</label>
+        <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={withGps || gpsOnly} disabled={busy || gpsOnly} onChange={(e) => setWithGps(e.target.checked)} /> Include GPS</label>
+        <label className="flex items-center gap-1.5 text-sm" title="Only the GPS reports: adds coordinates to visits that are already loaded (clinics and pharmacies), without touching the visits"><input type="checkbox" checked={gpsOnly} disabled={busy} onChange={(e) => setGpsOnly(e.target.checked)} /> GPS only</label>
         <Button onClick={() => void run()} disabled={busy || problem !== null}>{busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <CloudDownload className="h-4 w-4" aria-hidden />} Pull</Button>
         {busy && <Button variant="outline" onClick={() => abort.current?.abort()}>Cancel</Button>}
       </div>

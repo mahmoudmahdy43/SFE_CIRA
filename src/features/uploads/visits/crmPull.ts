@@ -27,8 +27,8 @@ export async function invokeCrm<T>(body: Record<string, unknown>): Promise<T> {
 const callPull = (jobs: CrmJob[], start: number) => invokeCrm<PullReply>({ jobs, start })
 
 /** Pulls the reports one batch at a time (the CRM allows one request at a time per session) and returns them as in-memory files for the wizard. */
-export async function pullFromCrm(lines: number[], from: string, to: string, withGps: boolean, onProgress: (p: PullProgress) => void, signal?: AbortSignal): Promise<PullOutcome> {
-  const plan = buildJobs(lines, from, to, withGps)
+export async function pullFromCrm(lines: number[], from: string, to: string, withGps: boolean, onProgress: (p: PullProgress) => void, signal?: AbortSignal, gpsOnly = false): Promise<PullOutcome> {
+  const plan = buildJobs(lines, from, to, withGps, gpsOnly)
   const files: File[] = []
   const failed: { label: string; error: string }[] = []
   const labelOf = (k: number) => `${plan[k].job.kind === 'gps' ? 'GPS' : 'Visits'} CIRA ${plan[k].line} ${plan[k].job.from} → ${plan[k].job.to}`

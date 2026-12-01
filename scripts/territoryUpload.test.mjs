@@ -19,7 +19,7 @@ t('coordinates: "--" is a separator, not a minus sign', () => {
   assert.equal(parseCoords('1--2--3'), null)
   assert.equal(parseCoords('a--b--c--d'), null)
 })
-t('GPS file: Visits section only, id from the link, thousands separator, nan and missing coordinates', () => {
+t('GPS file: Visits and Pharmacies Visits sections, id from the link, thousands separator, nan and missing coordinates', () => {
   const g = parseGpsFile('g.xls', gpsFile([
     gpsRow(257979, '129.55 m. (31.2178401--31.353627--31.2172774--31.352434) '),
     gpsRow(1, '1,004.51 m. (29.98--31.27--29.99--31.28)'),
@@ -27,12 +27,17 @@ t('GPS file: Visits section only, id from the link, thousands separator, nan and
     gpsRow(3, ''),
     gpsRow(257979, '5 m. (1--2--3--4)'),
   ]))
-  assert.equal(g.fatal, null); assert.equal(g.visitRows, 5); assert.equal(g.noCoords, 1); assert.equal(g.nanDeviation, 1); assert.equal(g.duplicates, 1)
+  assert.equal(g.fatal, null); assert.equal(g.visitRows, 6); assert.equal(g.noCoords, 1); assert.equal(g.nanDeviation, 1); assert.equal(g.duplicates, 1)
   assert.deepEqual(g.titleRange, { from: '2026-10-01', to: '2026-10-20' })
   assert.deepEqual(g.rows[0], { crm_id: '257979', dev_lat: 31.2178401, dev_lng: 31.353627, acc_lat: 31.2172774, acc_lng: 31.352434, deviation_m: 129.55 })
   assert.equal(g.rows[1].deviation_m, 1004.51)
   assert.equal(g.rows[2].deviation_m, null); assert.equal(g.rows[2].dev_lat, 31.1)
-  assert.equal(g.rows.length, 3)
+  assert.equal(g.rows.length, 4)
+  assert.deepEqual(g.rows[3], { crm_id: '9', dev_lat: 1, dev_lng: 2, acc_lat: 3, acc_lng: 4, deviation_m: 1 })   // the pharmacy section
+})
+t('GPS file: a pharmacy-only file (header without Device Deviation) is accepted', () => {
+  const g = parseGpsFile('p.xls', `<table>${CAP}<fieldset><legend>Pharmacies Visits</legend><table><tr><th>#<th>ID${gpsRow(5, '14.03 m. (29.95--31.21--29.95--31.21)')}</table></fieldset>`)
+  assert.equal(g.fatal, null); assert.equal(g.rows.length, 1)
 })
 t('GPS file: not a GPS report / not a CRM report', () => {
   assert.match(parseGpsFile('x', '<caption>Vacations</caption>').fatal, /not a CRM Actual Visits Report/)
