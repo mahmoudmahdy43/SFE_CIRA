@@ -31,6 +31,6 @@ jobs:
           [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "Missing GitHub secret SUPABASE_ACCESS_TOKEN"; exit 1; }
           [ -n "$CRM_USER" ] && [ -n "$CRM_PASS" ] || { echo "Missing GitHub secret CRM_USER / CRM_PASS"; exit 1; }
           REF=$(echo "$SUPABASE_URL" | sed -E 's#https://([^.]+)\..*#\1#')
-          supabase functions deploy crm-pull --project-ref "$REF" --use-api
-          supabase secrets set --project-ref "$REF" CRM_USER="$CRM_USER" CRM_PASS="$CRM_PASS" CRM_ATYPE="$CRM_ATYPE"
+          supabase functions deploy crm-pull --project-ref "$REF" --use-api --yes
+          supabase secrets set --yes --project-ref "$REF" CRM_USER="$CRM_USER" CRM_PASS="$CRM_PASS" CRM_ATYPE="$CRM_ATYPE"
           echo "Deployed crm-pull to project $REF" >> "$GITHUB_STEP_SUMMARY"
