@@ -41,7 +41,7 @@ function reportParams(j: Job, emp: string): URLSearchParams {
   add('specialty', ''); add('shift', '')
   if (j.kind === 'visits') add('clarification', '')
   else { add('gps', ''); add('deviation', ''); add('ids', '') }
-  for (let k = 1; k <= 6; k++) add(`acctype_${k}`, '1')
+  for (let k = 1; k <= 6; k++) add(`acctype_${k}`, String(k)) // the value of each box is its own number
   if (j.kind === 'visits') for (const k of [-1, -2, -3]) add(`acctype_${k}`, String(k))
   return p
 }
