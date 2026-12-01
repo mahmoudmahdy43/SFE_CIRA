@@ -3,6 +3,7 @@ import { rpc } from '../../../lib/api/core'
 import { fetchCoachingTrend } from '../../../lib/api/coaching'
 import { LoadFailure, type LoadOutcome, type LoadParams, type Preview, type ReferenceData, type RejectedRow, type UploadTypeConfig } from '../types'
 import { chunkRows, excelRowOf } from '../list/listParse'
+import CrmCoachingPanel from './CrmCoachingPanel'
 import CoachingResultPanel, { type CoachingOutcomeExtra } from './CoachingResultPanel'
 import { COACHING_HEADERS, SKILLS_PER_VISIT, incompleteVisits, toPayload, type CoachingRow } from './coachingParse'
 import type { ParsedCoaching } from './coachingSheet'
@@ -168,4 +169,5 @@ export const coachingConfig: UploadTypeConfig<CoachingRow, ParsedCoaching> = {
   buildPreview,
   load,
   ResultPanel: CoachingResultPanel,
+  PullPanel: CrmCoachingPanel,
 }

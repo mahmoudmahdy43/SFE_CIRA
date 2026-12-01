@@ -271,6 +271,7 @@ export default function UploadWizard<R extends { month: string }, P extends Pars
             {config.dropHint && <span className="max-w-xl text-xs text-muted-foreground">{config.dropHint}</span>}
             <input ref={inputRef} id="upload-file" type="file" accept=".xlsx,.xls,.csv" multiple={!!config.combineFiles} className="sr-only" onChange={(e) => void onFiles([...(e.target.files ?? [])])} />
           </label>
+          {stage === 'file' && config.PullPanel && <config.PullPanel onFiles={(f) => void onFiles(f)} />}
           {stage === 'sheet' && (
             <div className="mt-5 flex flex-wrap items-end gap-3">
               <div>

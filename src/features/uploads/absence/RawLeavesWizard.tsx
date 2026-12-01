@@ -1,3 +1,4 @@
+import CrmLeavesPanel from './CrmLeavesPanel'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ArrowLeft, CheckCircle2, FileUp, Loader2, ShieldAlert, Undo2, XCircle } from 'lucide-react'
 import { Button } from '../../../components/ui/button'
@@ -166,6 +167,7 @@ export default function RawLeavesWizard({ onExit }: { onExit: () => void }) {
             <span className="text-xs text-muted-foreground">The line of each leave comes from the file’s Line column. Read in your browser; only parsed rows are sent.</span>
             <input ref={inputRef} id="raw-leaves-files" type="file" multiple accept=".xls,.html,.htm,.txt" className="sr-only" onChange={(e) => void onFiles(e.target.files)} />
           </label>
+          <CrmLeavesPanel onFiles={(f) => void onFiles(f)} />
         </Card>
       )}
 

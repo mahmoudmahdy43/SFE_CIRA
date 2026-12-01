@@ -3,7 +3,9 @@
 // reports one at a time (PHP locks the session), logs out, and returns the HTML. The browser parses it with the same code
 // as a manual upload. Nothing is written to the CRM; nothing is stored here; credentials never leave this function.
 //
-// Request  (POST, JSON): { jobs: [{ kind: 'visits' | 'gps', team: 1 | 3 | 4, from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' }], start?: 0 }
+// Request  (POST, JSON): { jobs: [{ kind: 'visits' | 'gps' | 'leaves', team: 1 | 3 | 4, from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' }], start?: 0 }
+//   or { coaching: { team, month: 'YYYY-MM', emps?: number[] }, start?: 0 }: without `emps` it answers { emps: [{id,name}] } (the team's
+//   employee list); with `emps` it answers { coaching: [{ emp, ok, html?, error? }], next } (Performance Summary report, one per employee).
 // Response (JSON): { results: [{ i, ok, html?, bytes?, seconds?, error? }], next: number | null }  (next = index to resume at)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
@@ -20,20 +22,24 @@ const REQUEST_TIMEOUT_MS = 100_000
 const BUDGET_MS = 110_000 // stop starting new jobs after this; the caller resumes at `next`
 const MAX_JOBS = 40
 const MAX_IDS = 400
+const MAX_EMPS = 80
+const MONTH = /^\d{4}-\d{2}$/
 const DETAIL_PAUSE_MS = 300
 const TEAMS = new Set([1, 3, 4])
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-interface Job { kind: 'visits' | 'gps'; team: number; from: string; to: string }
+interface Job { kind: 'visits' | 'gps' | 'leaves'; team: number; from: string; to: string }
+interface CoachingReq { team: number; month: string; emps?: number[] }
 
 /** Only these report pages can be read; anything else is refused before a request is made. */
-const PATH: Record<Job['kind'], string> = { visits: 'report_ter_visits.php', gps: 'report_ter_visits_gps.php' }
-const SEARCH: Record<Job['kind'], string> = { visits: 'report_ter_visits_search.php', gps: 'report_ter_visits_gps_search.php' }
+const PATH: Record<Job['kind'], string> = { visits: 'report_ter_visits.php', gps: 'report_ter_visits_gps.php', leaves: 'report_vacations.php' }
+const SEARCH: Record<Job['kind'], string> = { visits: 'report_ter_visits_search.php', gps: 'report_ter_visits_gps_search.php', leaves: 'report_vacations_search.php' }
 
 function reportParams(j: Job, emp: string): URLSearchParams {
   const p = new URLSearchParams()
   const add = (k: string, v: string) => p.set(k, v)
+  if (j.kind === 'leaves') { add('team', String(j.team)); add('emp', emp); add('vtype', ''); add('dfrom', j.from); add('dto', j.to); return p }
   add('team', String(j.team)); add('emp', emp)
   if (j.kind === 'visits') add('wteam', '')
   add('dfrom', j.from); add('dto', j.to); add('vtype', '1'); add('vmembers', '')
@@ -117,6 +123,32 @@ class Crm {
     return { id, ...parseDetail(text) }
   }
 
+  /** The team's employee list (the options the CRM fills into its Employee drop-down). */
+  async teamEmployees(team: number): Promise<{ id: number; name: string }[]> {
+    const url = new URL('show_data.php', this.base)
+    url.search = new URLSearchParams({ page: 'teamemplist', p1: '', p2: 'teamemplist', p3: String(team), p4: '', p5: '', p6: '1' }).toString()
+    const res = await this.paced(() => fetch(url, { redirect: 'manual', headers: this.headers(new URL('report_coaching_summary_search.php', this.base).href), signal: AbortSignal.timeout(60_000) }))
+    this.takeCookie(res)
+    const text = await res.text()
+    if (res.status >= 400) throw new Error(`CRM employee list returned HTTP ${res.status}`)
+    if (Crm.isLogin(text)) throw new Error('CRM session was lost (login form returned)')
+    const out: { id: number; name: string }[] = []
+    for (const m of text.matchAll(/<option\s+value\s*=\s*['"]?(\d+)['"]?[^>]*>([^<]*)/gi)) out.push({ id: Number(m[1]), name: m[2].replace(/&nbsp;/g, ' ').trim() })
+    return out
+  }
+
+  /** Performance Summary (one employee, one month): every skill with each evaluation's visit id, date, evaluator and score. */
+  async coachingSummary(team: number, emp: number, month: string): Promise<string> {
+    const url = new URL('report_coaching_summary.php', this.base)
+    url.search = new URLSearchParams({ team: String(team), emp: String(emp), sdate: month }).toString()
+    const res = await this.paced(() => fetch(url, { redirect: 'manual', headers: this.headers(new URL('report_coaching_summary_search.php', this.base).href), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }))
+    this.takeCookie(res)
+    const text = await res.text()
+    if (res.status >= 400) throw new Error(`CRM report returned HTTP ${res.status}`)
+    if (Crm.isLogin(text)) throw new Error('CRM session was lost (login form returned)')
+    return text
+  }
+
   async logout() {
     if (!this.sid) return
     try { await this.paced(async () => { const r = await fetch(new URL('logout.php', this.base), { redirect: 'manual', headers: this.headers(), signal: AbortSignal.timeout(30_000) }); await r.arrayBuffer() }) } catch { /* ignore */ }
@@ -145,13 +177,17 @@ Deno.serve(async (req) => {
   if (adminErr) return json({ error: 'Administrators only.' }, 403)
 
   // 2. validate the request
-  let body: { jobs?: Job[]; ids?: number[]; start?: number }
+  let body: { jobs?: Job[]; ids?: number[]; coaching?: CoachingReq; start?: number }
   try { body = await req.json() } catch { return json({ error: 'Invalid JSON' }, 400) }
   const jobs = body.jobs ?? []
   const ids = body.ids ?? []
   const start = Math.max(0, Number(body.start ?? 0) | 0)
   const detailMode = ids.length > 0
-  if (detailMode) {
+  const co = body.coaching
+  if (co) {
+    const emps = co.emps ?? []
+    if (!TEAMS.has(co.team) || !MONTH.test(co.month) || emps.length > MAX_EMPS || emps.some((x) => !Number.isSafeInteger(x) || x <= 0)) return json({ error: 'Bad coaching request' }, 400)
+  } else if (detailMode) {
     if (ids.length > MAX_IDS || ids.some((x) => !Number.isSafeInteger(x) || x <= 0)) return json({ error: `Send 1 to ${MAX_IDS} numeric visit ids` }, 400)
   } else {
     if (jobs.length === 0 || jobs.length > MAX_JOBS) return json({ error: `Send 1 to ${MAX_JOBS} jobs` }, 400)
@@ -170,6 +206,15 @@ Deno.serve(async (req) => {
   let next: number | null = null
   try {
     await crm.login()
+    if (co) {
+      if (!co.emps || co.emps.length === 0) return json({ emps: await crm.teamEmployees(co.team) })
+      const out: { emp: number; ok: boolean; html?: string; error?: string }[] = []
+      for (let i = start; i < co.emps.length; i++) {
+        if (Date.now() - t0 > BUDGET_MS) { next = i; break }
+        try { out.push({ emp: co.emps[i], ok: true, html: await crm.coachingSummary(co.team, co.emps[i], co.month) }) } catch (e) { out.push({ emp: co.emps[i], ok: false, error: e instanceof Error ? e.message : 'failed' }) }
+      }
+      return json({ coaching: out, next })
+    }
     if (detailMode) {
       const rows: { id: number; account_id: string | null; doctor_id: string | null; visit_time: string | null; error?: string }[] = []
       for (let i = start; i < ids.length; i++) {

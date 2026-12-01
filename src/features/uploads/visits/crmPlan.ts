@@ -1,7 +1,7 @@
 /** Pure planning for "Pull from CRM": which report requests to send and how the answers are named. Unit-tested. */
 import { addDaysIso } from '../../../lib/norm.ts'
 
-export type CrmKind = 'visits' | 'gps'
+export type CrmKind = 'visits' | 'gps' | 'leaves'
 export interface CrmJob { kind: CrmKind; team: number; from: string; to: string }
 export interface CrmLine { line: number; team: number; label: string }
 

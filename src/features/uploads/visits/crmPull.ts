@@ -10,8 +10,9 @@ interface PullReply { results: PullResult[]; next: number | null }
 export interface PullProgress { done: number; total: number; label: string }
 export interface PullOutcome { files: File[]; failed: { label: string; error: string }[] }
 
-async function callPull(jobs: CrmJob[], start: number): Promise<PullReply> {
-  const { data, error } = await supabase.functions.invoke('crm-pull', { body: { jobs, start } })
+/** One call to the crm-pull Edge Function; the function's own error text is shown instead of the generic one. */
+export async function invokeCrm<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('crm-pull', { body })
   if (error) {
     let msg = error.message
     const ctx = (error as { context?: Response }).context
@@ -20,8 +21,10 @@ async function callPull(jobs: CrmJob[], start: number): Promise<PullReply> {
     }
     throw new Error(msg)
   }
-  return data as PullReply
+  return data as T
 }
+
+const callPull = (jobs: CrmJob[], start: number) => invokeCrm<PullReply>({ jobs, start })
 
 /** Pulls the reports one batch at a time (the CRM allows one request at a time per session) and returns them as in-memory files for the wizard. */
 export async function pullFromCrm(lines: number[], from: string, to: string, withGps: boolean, onProgress: (p: PullProgress) => void, signal?: AbortSignal): Promise<PullOutcome> {

@@ -106,6 +106,8 @@ export interface UploadTypeConfig<R extends { month: string }, P extends ParsedB
    * Multi-file types: the drop zone accepts several files at once. Each file is parsed by the worker on its own,
    * then this merges them into the one result the rest of the wizard works with. Absent = one file, as before.
    */
+  /** Optional "Pull from CRM" box shown under the drop zone; it hands the wizard ordinary files. */
+  PullPanel?: ComponentType<{ onFiles: (files: File[]) => void }>
   combineFiles?: (files: { name: string; parsed: P }[]) => P
   /**
    * Applied to the parsed result before every preview / load with the Month picked in the wizard (only offered when
