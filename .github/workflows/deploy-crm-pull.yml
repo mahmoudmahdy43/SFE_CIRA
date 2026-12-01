@@ -1,0 +1,36 @@
+name: Deploy crm-pull (Edge Function)
+
+# Manual. Deploys supabase/functions/crm-pull and copies the CRM_USER / CRM_PASS GitHub secrets
+# to the function's secrets, so nobody has to paste credentials anywhere.
+on:
+  workflow_dispatch:
+    inputs:
+      atype:
+        description: CRM account type
+        type: choice
+        default: admin
+        options: [admin, user, hr]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Deploy and set secrets
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          CRM_USER: ${{ secrets.CRM_USER }}
+          CRM_PASS: ${{ secrets.CRM_PASS }}
+          CRM_ATYPE: ${{ inputs.atype }}
+        run: |
+          set -e
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "Missing GitHub secret SUPABASE_ACCESS_TOKEN"; exit 1; }
+          [ -n "$CRM_USER" ] && [ -n "$CRM_PASS" ] || { echo "Missing GitHub secret CRM_USER / CRM_PASS"; exit 1; }
+          REF=$(echo "$SUPABASE_URL" | sed -E 's#https://([^.]+)\..*#\1#')
+          supabase functions deploy crm-pull --project-ref "$REF" --use-api
+          supabase secrets set --project-ref "$REF" CRM_USER="$CRM_USER" CRM_PASS="$CRM_PASS" CRM_ATYPE="$CRM_ATYPE"
+          echo "Deployed crm-pull to project $REF" >> "$GITHUB_STEP_SUMMARY"
