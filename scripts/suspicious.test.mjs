@@ -224,6 +224,8 @@ t('shift filter: PM, AM or Both go to p_shifts', () => {
   assert.deepEqual(s.shiftParams('PM'), ['PM'])
   assert.deepEqual(s.shiftParams('AM'), ['AM'])
   assert.deepEqual(s.shiftParams('BOTH'), ['PM', 'AM'])
+  assert.deepEqual(s.shiftParams('PH'), ['PHARMACY'])
+  assert.deepEqual(s.shiftParams('ALL'), ['PM', 'AM', 'PHARMACY'])
   assert.equal(s.DEFAULT_SHIFT, 'BOTH')
 })
 

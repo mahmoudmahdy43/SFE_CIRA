@@ -20,7 +20,7 @@ const SELECT = 'h-9 rounded-control border bg-card px-2 text-sm'
 const CHIP: Record<'red' | 'amber' | 'grey', string> = { red: 'bg-red-100 text-red-900', amber: 'bg-amber-100 text-amber-900', grey: 'bg-gray-200 text-gray-800' }
 const COLS = 15
 const CUSTOM = '__custom'
-const SHIFTS: Shift[] = ['PM', 'AM', 'BOTH']
+const SHIFTS: Shift[] = ['PM', 'AM', 'BOTH', 'PH', 'ALL']
 const VISIT_TYPES: { value: VisitType; label: string }[] = [{ value: 'all', label: 'All visits' }, { value: 'double', label: 'Double only' }, { value: 'single', label: 'Single only' }]
 
 interface DetailState { loading: boolean; error: string | null; data: AccountRow[] | null }
@@ -324,7 +324,7 @@ export function SuspiciousTab() {
       {rangeError ? (
         <div role="alert" className="rounded-card border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-900">{rangeError}</div>
       ) : range.from && (
-        <div className="text-sm text-muted-foreground"><span className="font-medium text-foreground">{rangeLabel(range)}</span> · {rangeDays(range)} day{rangeDays(range) === 1 ? '' : 's'}{!monthMode && ' · Custom range'} · {shift === 'BOTH' ? 'PM and AM' : shift} shift · {MIN_ACCOUNTS}+ accounts sharing a ~110 m point of the device position</div>
+        <div className="text-sm text-muted-foreground"><span className="font-medium text-foreground">{rangeLabel(range)}</span> · {rangeDays(range)} day{rangeDays(range) === 1 ? '' : 's'}{!monthMode && ' · Custom range'} · {shift === 'BOTH' ? 'PM and AM' : shift === 'ALL' ? 'PM, AM and Pharmacy' : shift === 'PH' ? 'Pharmacy' : shift} shift · {MIN_ACCOUNTS}+ accounts sharing a ~110 m point of the device position</div>
       )}
 
       {loaded.prevError && <div role="alert" className="rounded-card border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">The previous period could not be loaded, so New / Repeated / Gone are not shown: {loaded.prevError}</div>}

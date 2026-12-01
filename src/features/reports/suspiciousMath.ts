@@ -17,7 +17,7 @@ export interface AccountRow {
   visits: number; double_visits: number; single_visits: number; first_visit: string | null; last_visit: string | null
   avg_deviation_m: number | null; acc_lat: number | null; acc_lng: number | null; pattern: string | null; visit_log: VisitStamp[]
 }
-export type Shift = 'PM' | 'AM' | 'BOTH'
+export type Shift = 'PM' | 'AM' | 'BOTH' | 'PH' | 'ALL'
 export type VisitType = 'all' | 'double' | 'single'
 export type Severity = 'High' | 'Medium' | 'Low'
 export type Pattern = 'registered_here' | 'visit_far' | 'unknown'
@@ -32,8 +32,8 @@ export const DEFAULT_SEVERITIES: Severity[] = ['High', 'Medium']
 export const MIN_ACCOUNTS = 10
 export const DEFAULT_SHIFT: Shift = 'BOTH'
 /** The shift selector -> the `p_shifts` parameter of the RPCs. */
-export const shiftParams = (s: Shift): string[] => (s === 'PM' ? ['PM'] : s === 'AM' ? ['AM'] : ['PM', 'AM'])
-export const SHIFT_LABEL: Record<Shift, string> = { PM: 'PM', AM: 'AM', BOTH: 'Both' }
+export const shiftParams = (s: Shift): string[] => (s === 'PM' ? ['PM'] : s === 'AM' ? ['AM'] : s === 'PH' ? ['PHARMACY'] : s === 'ALL' ? ['PM', 'AM', 'PHARMACY'] : ['PM', 'AM'])
+export const SHIFT_LABEL: Record<Shift, string> = { PM: 'PM', AM: 'AM', BOTH: 'Both (PM + AM)', PH: 'Pharmacy', ALL: 'All (incl. Pharmacy)' }
 /** The Account ID key: account type + external id; without an external id, the account name (lower case, trimmed). Same rule as the SQL. */
 export function accountKey(typeId: number | string | null | undefined, extId: string | null | undefined, name: string | null | undefined): string {
   const ext = extId === null || extId === undefined || String(extId).trim() === '' ? null : String(extId).trim()
