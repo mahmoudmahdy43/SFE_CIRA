@@ -8,8 +8,6 @@
 -- =====================================================================
 
 drop function if exists suspicious_clusters_v2(date, date, int, text[], int);
-drop function if exists suspicious_cluster_detail_v2(int, numeric, numeric, date, date, text[], text);
-
 create function suspicious_clusters_v2(
   p_from date, p_to date, p_min_accounts int default 10, p_shifts text[] default array['PM','AM'], p_decimals int default 3)
 returns table(
@@ -99,55 +97,4 @@ language sql stable security invoker set search_path = public as $$
    order by c.accounts desc, c.visits desc, c.rep_id
 $$;
 grant execute on function suspicious_clusters_v2(date, date, int, text[], int) to authenticated;
-
-create function suspicious_cluster_detail_v2(
-  p_rep int, p_cell_lat numeric, p_cell_lng numeric, p_from date, p_to date,
-  p_shifts text[] default array['PM','AM'], p_visit_filter text default 'all')
-returns table(
-  account_key text, account_ext_id text, account_name text, acc_type_code text, shift_group text, doctors int,
-  visits int, double_visits int, single_visits int, first_visit date, last_visit date,
-  avg_deviation_m numeric, acc_lat numeric, acc_lng numeric, pattern text, visit_log jsonb)
-language sql stable security invoker set search_path = public as $$
-  with prm as (select 0.5 * power(10::numeric, -scale(p_cell_lat)) as half),      -- the cell size follows the decimals of the cell passed in
-  dbl as (
-    select v.visit_key, v.visit_date, string_agg(distinct m.name, ', ' order by m.name) as mgr
-      from visits v
-      left join managers m on m.id = v.manager_id
-     where v.manager_id is not null and v.visit_date >= p_from and v.visit_date < p_to
-     group by v.visit_key, v.visit_date),
-  pm as (
-    select v.visit_date, v.visit_time, v.acc_type_code as t, v.shift_group as sg, v.account_ext_id as ext,
-           coalesce(v.account_type_id::text || '|' || v.account_ext_id, 'N|' || lower(btrim(coalesce(d.account_name, v.account_raw, '')))) as acct,
-           coalesce(d.account_name, v.account_raw) as acc_name,
-           coalesce(v.doctor_id::text, lower(btrim(v.doctor_raw))) as doc,
-           (b.visit_key is not null) as is_double, b.mgr,
-           v.acc_lat::numeric as alat, v.acc_lng::numeric as alng,
-           (coalesce(v.deviation_m::numeric::float8,
-                    case when v.acc_lat is not null and v.acc_lng is not null then
-                      2 * 6371000 * asin(least(1, sqrt(
-                        power(sin(radians(v.acc_lat - v.dev_lat) / 2), 2)
-                        + cos(radians(v.dev_lat)) * cos(radians(v.acc_lat)) * power(sin(radians(v.acc_lng - v.dev_lng) / 2), 2)))) end))::numeric as dev_m
-      from visits v
-      left join doctors d on d.id = v.doctor_id
-      left join dbl b on b.visit_key = v.visit_key and b.visit_date = v.visit_date
-      cross join prm
-     where v.rep_id = p_rep
-       and v.visit_date >= p_from and v.visit_date < p_to
-       and v.shift_group = any(p_shifts)
-       and v.shift_group in ('AM', 'PM', 'PHARMACY')
-       and v.dev_lat is not null and v.dev_lng is not null
-       and v.dev_lat::numeric >= p_cell_lat - prm.half and v.dev_lat::numeric < p_cell_lat + prm.half
-       and v.dev_lng::numeric >= p_cell_lng - prm.half and v.dev_lng::numeric < p_cell_lng + prm.half),
-  f as (select * from pm where p_visit_filter = 'all' or (p_visit_filter = 'double' and is_double) or (p_visit_filter = 'single' and not is_double))
-  select acct, max(ext), coalesce(max(acc_name), acct), max(t),
-         string_agg(distinct sg, '/' order by sg),
-         count(distinct doc)::int, count(*)::int, (count(*) filter (where is_double))::int, (count(*) filter (where not is_double))::int,
-         min(visit_date), max(visit_date),
-         round(avg(dev_m), 0), max(alat), max(alng),
-         case when coalesce(avg(dev_m), 0) <= 300 then 'registered_here' else 'visit_far' end,
-         jsonb_agg(jsonb_build_object('d', visit_date, 't', left(visit_time::text, 5), 'dbl', is_double, 'mgr', mgr) order by visit_date, visit_time)
-    from f
-   group by acct
-   order by count(*) desc, 3
-$$;
-grant execute on function suspicious_cluster_detail_v2(int, numeric, numeric, date, date, text[], text) to authenticated;
+-- The detail function is patched by 104_suspicious_pharmacy_detail.sql
