@@ -9,6 +9,7 @@ import { periodLabel } from '../lib/dateRange'
 import { fetchLineNames } from '../lib/api/reports'
 import { useAsync } from '../features/dashboard/useAsync'
 import { SpecialityRoiTab } from '../features/roi/SpecialityRoiTab'
+import { VisitsStatisticsTab } from '../features/reports/VisitsStatisticsTab'
 import { CallRateTab } from '../features/reports/CallRateTab'
 import { EmployeePerformanceTab } from '../features/reports/EmployeePerformanceTab'
 import { LeavesTab, MissingTab } from '../features/reports/AbsenceTab'
@@ -46,6 +47,7 @@ export default function Reports() {
         <TabsList className="mb-4 print:hidden">
           <TabsTrigger value="employee-performance">Employee performance</TabsTrigger>
           <TabsTrigger value="call-rate">Call Rate</TabsTrigger>
+          <TabsTrigger value="visits-statistics">Visits Statistics</TabsTrigger>
           <TabsTrigger value="kpi-rep">KPI by Rep</TabsTrigger>
           <TabsTrigger value="leaves">Leaves</TabsTrigger>
           <TabsTrigger value="missing">Missing Days</TabsTrigger>
@@ -62,6 +64,7 @@ export default function Reports() {
         </TabsList>
         <TabsContent value="employee-performance"><ErrorBoundary label="employee-performance report" resetKey={tab}><PeriodBanner className="mb-3" /><EmployeePerformanceTab {...shared} /></ErrorBoundary></TabsContent>
         <TabsContent value="call-rate"><ErrorBoundary label="call-rate report" resetKey={tab}><PeriodBanner monthly className="mb-3" /><CallRateTab {...shared} /></ErrorBoundary></TabsContent>
+        <TabsContent value="visits-statistics"><ErrorBoundary label="visits-statistics report" resetKey={tab}><PeriodBanner className="mb-3" /><VisitsStatisticsTab {...shared} /></ErrorBoundary></TabsContent>
         <TabsContent value="kpi-rep"><ErrorBoundary label="kpi-rep report" resetKey={tab}><KpiRepTab {...shared} /></ErrorBoundary></TabsContent>
         <TabsContent value="leaves"><ErrorBoundary label="leaves report" resetKey={tab}><LeavesTab {...shared} /></ErrorBoundary></TabsContent>
         <TabsContent value="missing"><ErrorBoundary label="missing report" resetKey={tab}><MissingTab {...shared} /></ErrorBoundary></TabsContent>

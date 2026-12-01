@@ -1,3 +1,4 @@
+import { toStatRows, type StatRow } from '../../features/reports/visitsStatsMath'
 import { fetchAll, rpc } from './core'
 import { supabase } from '../supabase'
 import type { MonthDetail } from './kpi'
@@ -211,4 +212,9 @@ export async function fetchManagerCoverageSpec(from: string, to: string, shift: 
 /** Drill-down: every active-list doctor of one rep with whether the manager covered them (manager_coverage_doctors). */
 export async function fetchManagerCoverageDoctors(from: string, to: string, repId: number, managerId: number | null, shift: CoverShift): Promise<DocRow[]> {
   return (await rpcAll('manager_coverage_doctors', { p_from: from, p_to: to, p_rep: repId, p_manager: managerId, p_shift: shift }, ['doctor_id'])).map(toDocRow)
+}
+
+/** Visits Statistics: one answer row per rep and shift (AM / PM / PH) for a day range (visits_statistics_range, supabase/102, admin only). */
+export async function fetchVisitsStatistics(from: string, to: string): Promise<StatRow[]> {
+  return toStatRows((await rpc<Raw[] | null>('visits_statistics_range', { p_from: from, p_to: to })) ?? [])
 }
