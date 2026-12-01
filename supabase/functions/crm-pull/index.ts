@@ -19,6 +19,8 @@ const PAUSE_MS = 1500
 const REQUEST_TIMEOUT_MS = 100_000
 const BUDGET_MS = 110_000 // stop starting new jobs after this; the caller resumes at `next`
 const MAX_JOBS = 40
+const MAX_IDS = 400
+const DETAIL_PAUSE_MS = 300
 const TEAMS = new Set([1, 3, 4])
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -98,11 +100,35 @@ class Crm {
     return text
   }
 
+  /** One visit detail fragment (read only). Short pause: the fragment is ~10 KB. */
+  async detail(id: number): Promise<{ id: number; account_id: string | null; doctor_id: string | null; visit_time: string | null }> {
+    const url = new URL('user.visit_view.php', this.base)
+    url.searchParams.set('id', String(id))
+    const wait = this.last + DETAIL_PAUSE_MS - Date.now()
+    if (wait > 0) await sleep(wait)
+    let text: string
+    try {
+      const res = await fetch(url, { redirect: 'manual', headers: this.headers(new URL('home.php', this.base).href), signal: AbortSignal.timeout(30_000) })
+      this.takeCookie(res)
+      text = await res.text()
+      if (res.status >= 400) throw new Error(`HTTP ${res.status}`)
+    } finally { this.last = Date.now() }
+    if (Crm.isLogin(text)) throw new Error('CRM session was lost (login form returned)')
+    return { id, ...parseDetail(text) }
+  }
+
   async logout() {
     if (!this.sid) return
     try { await this.paced(async () => { const r = await fetch(new URL('logout.php', this.base), { redirect: 'manual', headers: this.headers(), signal: AbortSignal.timeout(30_000) }); await r.arrayBuffer() }) } catch { /* ignore */ }
     this.sid = null
   }
+}
+
+/** Account ID / Doctor ID / AM-PM of a visit detail fragment: "<td>Account <td class=vdata> 889 <span>name</span>", "<td>Doctor <td class=vdata>18028 name". */
+export function parseDetail(html: string): { account_id: string | null; doctor_id: string | null; visit_time: string | null } {
+  const num = (label: string) => new RegExp(`<td[^>]*>\\s*${label}\\s*<td[^>]*>\\s*(\\d+)\\b`, 'i').exec(html)?.[1] ?? null
+  const vt = /<td[^>]*>\s*Visit Time\s*<td[^>]*>\s*(AM|PM)\b/i.exec(html)?.[1] ?? null
+  return { account_id: num('Account'), doctor_id: num('Doctor'), visit_time: vt }
 }
 
 /** True when the report has at least one data row. */
@@ -119,13 +145,19 @@ Deno.serve(async (req) => {
   if (adminErr) return json({ error: 'Administrators only.' }, 403)
 
   // 2. validate the request
-  let body: { jobs?: Job[]; start?: number }
+  let body: { jobs?: Job[]; ids?: number[]; start?: number }
   try { body = await req.json() } catch { return json({ error: 'Invalid JSON' }, 400) }
   const jobs = body.jobs ?? []
+  const ids = body.ids ?? []
   const start = Math.max(0, Number(body.start ?? 0) | 0)
-  if (jobs.length === 0 || jobs.length > MAX_JOBS) return json({ error: `Send 1 to ${MAX_JOBS} jobs` }, 400)
-  for (const j of jobs) {
-    if (!(j.kind in PATH) || !TEAMS.has(j.team) || !DATE.test(j.from) || !DATE.test(j.to) || j.from > j.to) return json({ error: `Bad job: ${JSON.stringify(j)}` }, 400)
+  const detailMode = ids.length > 0
+  if (detailMode) {
+    if (ids.length > MAX_IDS || ids.some((x) => !Number.isSafeInteger(x) || x <= 0)) return json({ error: `Send 1 to ${MAX_IDS} numeric visit ids` }, 400)
+  } else {
+    if (jobs.length === 0 || jobs.length > MAX_JOBS) return json({ error: `Send 1 to ${MAX_JOBS} jobs` }, 400)
+    for (const j of jobs) {
+      if (!(j.kind in PATH) || !TEAMS.has(j.team) || !DATE.test(j.from) || !DATE.test(j.to) || j.from > j.to) return json({ error: `Bad job: ${JSON.stringify(j)}` }, 400)
+    }
   }
 
   const user = Deno.env.get('CRM_USER'); const pass = Deno.env.get('CRM_PASS')
@@ -138,6 +170,14 @@ Deno.serve(async (req) => {
   let next: number | null = null
   try {
     await crm.login()
+    if (detailMode) {
+      const rows: { id: number; account_id: string | null; doctor_id: string | null; visit_time: string | null; error?: string }[] = []
+      for (let i = start; i < ids.length; i++) {
+        if (Date.now() - t0 > BUDGET_MS) { next = i; break }
+        try { rows.push(await crm.detail(ids[i])) } catch (e) { rows.push({ id: ids[i], account_id: null, doctor_id: null, visit_time: null, error: e instanceof Error ? e.message : 'failed' }) }
+      }
+      return json({ details: rows, next })
+    }
     for (let i = start; i < jobs.length; i++) {
       if (Date.now() - t0 > BUDGET_MS) { next = i; break }
       const t1 = Date.now()

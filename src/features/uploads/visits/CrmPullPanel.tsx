@@ -4,6 +4,7 @@ import { Button } from '../../../components/ui/button'
 import { Input, Progress } from '../../../components/ui/misc'
 import { addDaysIso, todayIso } from '../../../lib/norm'
 import { CRM_LINES, validRange } from './crmPlan'
+import { fetchCrmIds, type IdsOutcome } from './crmIds'
 import { pullFromCrm } from './crmPull'
 
 /** "Pull from CRM": fetches the Territory visits (+ GPS) reports through the crm-pull Edge Function and hands them to the wizard as files. */
@@ -17,6 +18,23 @@ export default function CrmPullPanel({ onFiles }: { onFiles: (files: File[]) => 
   const [error, setError] = useState<string | null>(null)
   const [failed, setFailed] = useState<{ label: string; error: string }[]>([])
   const abort = useRef<AbortController | null>(null)
+  const [onlyUnlinked, setOnlyUnlinked] = useState(true)
+  const [idsBusy, setIdsBusy] = useState(false)
+  const [idsProg, setIdsProg] = useState<{ done: number; total: number; phase: string } | null>(null)
+  const [idsOut, setIdsOut] = useState<IdsOutcome | null>(null)
+  const [idsError, setIdsError] = useState<string | null>(null)
+
+  const runIds = async () => {
+    setIdsError(null); setIdsOut(null); setIdsBusy(true)
+    abort.current = new AbortController()
+    try {
+      setIdsOut(await fetchCrmIds(from, to, onlyUnlinked, setIdsProg, abort.current.signal))
+    } catch (e) {
+      setIdsError(e instanceof Error ? e.message : 'Fetching IDs failed')
+    } finally {
+      setIdsBusy(false); setIdsProg(null)
+    }
+  }
 
   const problem = lines.length === 0 ? 'Pick at least one line.' : validRange(from, to)
 
@@ -67,6 +85,31 @@ export default function CrmPullPanel({ onFiles }: { onFiles: (files: File[]) => 
           {failed.map((f) => <li key={f.label}>{f.label}: {f.error}</li>)}
         </ul>
       )}
+
+      <div className="mt-5 border-t pt-4">
+        <h3 className="text-sm font-semibold">Account ID / Doctor ID from the CRM</h3>
+        <p className="mt-1 text-xs text-muted-foreground">Uses the dates above. Reads each visit's detail page (read only) and links the visit by ID, so it no longer depends on names. Load the visits first. Safe to repeat: it continues with what is missing.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-4">
+          <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={onlyUnlinked} disabled={idsBusy || busy} onChange={(e) => setOnlyUnlinked(e.target.checked)} /> Only visits that are not linked yet</label>
+          <Button onClick={() => void runIds()} disabled={idsBusy || busy || validRange(from, to) !== null}>{idsBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <CloudDownload className="h-4 w-4" aria-hidden />} Fetch IDs</Button>
+          {idsBusy && <Button variant="outline" onClick={() => abort.current?.abort()}>Cancel</Button>}
+        </div>
+        {idsBusy && idsProg && (
+          <div className="mt-3" aria-busy="true">
+            <Progress label="CRM IDs progress" value={idsProg.total > 0 ? idsProg.done / idsProg.total : 0.05} />
+            <p className="tnum mt-1 text-xs text-muted-foreground">{idsProg.phase} ({idsProg.done} / {idsProg.total})</p>
+          </div>
+        )}
+        {idsError && <div role="alert" className="mt-3 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger">{idsError}</div>}
+        {idsOut && (
+          <p className="tnum mt-3 text-sm" role="status">
+            {idsOut.pending.toLocaleString()} visits needed IDs: {idsOut.read.toLocaleString()} read, {idsOut.rowsLinked.toLocaleString()} visit rows linked
+            {idsOut.withoutIds > 0 && `, ${idsOut.withoutIds} had no IDs on the CRM page`}
+            {idsOut.notInDoctors > 0 && `, ${idsOut.notInDoctors} IDs are not in the doctors table (not in any uploaded list)`}
+            {idsOut.failed > 0 && `, ${idsOut.failed} failed (${idsOut.firstError})`}.
+          </p>
+        )}
+      </div>
     </div>
   )
 }
