@@ -32,6 +32,7 @@ export function toRangeRepRow(r: Record<string, unknown>, extra: { line: string 
     line: extra.line,
     list_doctors: null, covered_doctors: null, coverage: null, target_visits: null, valid_visits: null, pcf: null, total_kpi: null,
     total_visits: total,
+    offlist_visits: numOrNull(r.offlist_visits),
     days_pm: daysPm,
     missing_pm: numOrNull(r.missing_pm),
     call_rate_pm: numOrNull(r.call_rate_pm),
@@ -43,7 +44,7 @@ export function toRangeRepRow(r: Record<string, unknown>, extra: { line: string 
 
 /** Sums the reps and recomputes Call Rate PM and Ach CR from those sums; Coverage / PCF / Total KPI stay null. */
 export function aggregateRange(rows: KpiRepRow[]): Metrics & { reps: number } {
-  const sum = (k: 'total_visits' | 'days_pm' | 'missing_pm' | 'expected_visits' | 'visits_pm') => rows.reduce((a, r) => a + n0(r[k]), 0)
+  const sum = (k: 'total_visits' | 'offlist_visits' | 'days_pm' | 'missing_pm' | 'expected_visits' | 'visits_pm') => rows.reduce((a, r) => a + n0(r[k]), 0)
   const total = sum('total_visits')
   const daysPm = sum('days_pm')
   const expected = sum('expected_visits')
@@ -51,6 +52,7 @@ export function aggregateRange(rows: KpiRepRow[]): Metrics & { reps: number } {
     reps: rows.length,
     list_doctors: null, covered_doctors: null, coverage: null, target_visits: null, valid_visits: null, pcf: null, total_kpi: null,
     total_visits: total,
+    offlist_visits: sum('offlist_visits'),
     days_pm: daysPm,
     missing_pm: sum('missing_pm'),
     call_rate_pm: ratio(sum('visits_pm'), daysPm),

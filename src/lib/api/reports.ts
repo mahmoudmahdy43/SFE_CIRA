@@ -1,5 +1,6 @@
 import { toStatRows, type StatRow } from '../../features/reports/visitsStatsMath'
 import { fetchAll, rpc } from './core'
+import { lastDayOf } from '../dateRange'
 import { supabase } from '../supabase'
 import type { MonthDetail } from './kpi'
 import { toKpiRepRow, type KpiRepRow } from '../../features/reports/kpiRepMath'
@@ -23,8 +24,15 @@ const CALL_COLS = ['working', 'field', 'leave', 'ow', 'activity', 'missing', 'vi
   .join(',')
 
 export async function fetchCallRateReport(month: string): Promise<CallRateRow[]> {
-  const rows = await fetchAll<Raw>('v_call_rate_report', `${IDENT},${CALL_COLS}`, ['rep_id'], (q) => q.eq('month', month))
-  return rows.map(toCallRateRow)
+  const [rows, off] = await Promise.all([
+    fetchAll<Raw>('v_call_rate_report', `${IDENT},${CALL_COLS}`, ['rep_id'], (q) => q.eq('month', month)),
+    fetchOfflistByRep(month, lastDayOf(month)),
+  ])
+  // Off-list visits of the month per shift; Total = AM + PM like the Visits columns (pharmacy is its own column)
+  return rows.map((r) => {
+    const o = off?.get(Number(r.rep_id))
+    return toCallRateRow({ ...r, offlist_am: o?.offlist_am ?? 0, offlist_pm: o?.offlist_pm ?? 0, offlist_total: (o?.offlist_am ?? 0) + (o?.offlist_pm ?? 0), offlist_pharmacy: o?.offlist_pharmacy ?? 0 })
+  })
 }
 
 /** Target Frequency sums and Direct visits per rep and shift, for the Call Rate export (view v_rep_call_extra, supabase/95). */
@@ -93,23 +101,31 @@ export function kpiRepRows(detail: MonthDetail, month: string): KpiRepRow[] {
   return rows
 }
 
+function withManagerOffList(r: Raw, off: Map<number, OfflistRep> | null): ManagerRow {
+  const o = off?.get(Number(r.manager_id))
+  return toManagerRow({ ...r, offlist_am: o?.offlist_am ?? 0, offlist_pm: o?.offlist_pm ?? 0, offlist_pharmacy: o?.offlist_pharmacy ?? 0 })
+}
+
 /** One row per manager for the month (v_manager_report). */
 export async function fetchManagerReport(month: string): Promise<ManagerRow[]> {
-  const rows = await fetchAll<Raw>('v_manager_report', MANAGER_COLS, ['manager_id'], (q) => q.eq('month', month))
-  return rows.map(toManagerRow)
+  const [rows, off] = await Promise.all([fetchAll<Raw>('v_manager_report', MANAGER_COLS, ['manager_id'], (q) => q.eq('month', month)), fetchOfflistByManager(month, lastDayOf(month))])
+  return rows.map((r) => withManagerOffList(r, off))
 }
 
 /** One row per rep for a day range, PM shift only (employee_performance_range, admin-gated; coverage is computed on the visits inside the range). */
 export async function fetchEmployeePerformance(from: string, to: string): Promise<PerfRow[]> {
-  const [rows, days] = await Promise.all([
+  const [rows, days, off] = await Promise.all([
     rpc<Raw[] | null>('employee_performance_range', { p_from: from, p_to: to }),
     // Field / Non Field / Missing days (supabase/99). If it is not installed yet the report still loads, those columns stay empty.
     rpc<Raw[] | null>('employee_perf_days', { p_from: from, p_to: to }).catch(() => null),
+    fetchOfflistByRep(from, to),
   ])
   const byRep = days ? new Map(days.map((d) => [Number(d.rep_id), d])) : null
   return (rows ?? []).map((r) => {
     const d = byRep ? byRep.get(Number(r.rep_id)) : undefined
-    return toPerfRow(byRep ? { ...r, field_days: d?.field_days ?? 0, non_field_days: d?.non_field_days ?? 0, missing_days: d?.missing_days ?? 0 } : r)
+    // PM only (Clinic + Poly Clinic), like Total Visits; 0 when the rep has none, null while supabase/106 is not installed
+    const offlist_visits = off ? (off.get(Number(r.rep_id))?.offlist_pm ?? 0) : null
+    return toPerfRow({ ...(byRep ? { ...r, field_days: d?.field_days ?? 0, non_field_days: d?.non_field_days ?? 0, missing_days: d?.missing_days ?? 0 } : r), offlist_visits })
   })
 }
 
@@ -128,8 +144,8 @@ export async function fetchUncoveredDoctors(from: string, to: string): Promise<U
 
 /** One row per manager for an arbitrary day range (manager_report_range, admin-gated; days after today are not counted). */
 export async function fetchManagerReportRange(from: string, to: string): Promise<ManagerRow[]> {
-  const rows = await rpc<Raw[] | null>('manager_report_range', { p_from: from, p_to: to })
-  return (rows ?? []).map(toManagerRow)
+  const [rows, off] = await Promise.all([rpc<Raw[] | null>('manager_report_range', { p_from: from, p_to: to }), fetchOfflistByManager(from, to)])
+  return (rows ?? []).map((r) => withManagerOffList(r, off))
 }
 
 const CAPACITY_COLS =
@@ -146,14 +162,26 @@ const JOINT_COLS =
 
 /** One row per day x manager x rep for `day between from and to` (v_manager_joint_days: every number and ratio comes from the view). */
 export async function fetchJointDays(from: string, to: string): Promise<JointRow[]> {
-  const rows = await fetchAll<Raw>('v_manager_joint_days', `day,${JOINT_COLS}`, ['day', 'manager_id', 'rep_id'], (q) => q.gte('day', from).lte('day', to))
-  return rows.map(toJointRow)
+  const [rows, off] = await Promise.all([
+    fetchAll<Raw>('v_manager_joint_days', `day,${JOINT_COLS}`, ['day', 'manager_id', 'rep_id'], (q) => q.gte('day', from).lte('day', to)),
+    fetchOfflistJoint(from, to),
+  ])
+  return rows.map((r) => toJointRow({ ...r, offlist_joint: off?.get(`${r.manager_id}|${r.rep_id}|${String(r.day).slice(0, 10)}`)?.offlist_total ?? 0 }))
 }
 
 /** One row per manager x rep for the month (v_manager_joint_month). */
 export async function fetchJointMonth(month: string): Promise<JointRow[]> {
-  const rows = await fetchAll<Raw>('v_manager_joint_month', `joint_days,${JOINT_COLS}`, ['manager_id', 'rep_id'], (q) => q.eq('month', month))
-  return rows.map(toJointRow)
+  const [rows, off] = await Promise.all([
+    fetchAll<Raw>('v_manager_joint_month', `joint_days,${JOINT_COLS}`, ['manager_id', 'rep_id'], (q) => q.eq('month', month)),
+    fetchOfflistJoint(month, lastDayOf(month)),
+  ])
+  // the month view is one row per manager x rep: add that pair's off-list joint visits over all its days
+  const byPair = new Map<string, number>()
+  for (const [k, v] of off ?? []) {
+    const [m, rp] = k.split('|')
+    byPair.set(`${m}|${rp}`, (byPair.get(`${m}|${rp}`) ?? 0) + v.offlist_total)
+  }
+  return rows.map((r) => toJointRow({ ...r, offlist_joint: byPair.get(`${r.manager_id}|${r.rep_id}`) ?? 0 }))
 }
 
 const ABS_IDENT = 'month,line,line_id,manager_id,direct_manager,rep_code,rep_name,box,rep_id,hire_date'
@@ -216,5 +244,39 @@ export async function fetchManagerCoverageDoctors(from: string, to: string, repI
 
 /** Visits Statistics: one answer row per rep and shift (AM / PM / PH) for a day range (visits_statistics_range, supabase/102, admin only). */
 export async function fetchVisitsStatistics(from: string, to: string): Promise<StatRow[]> {
-  return toStatRows((await rpc<Raw[] | null>('visits_statistics_range', { p_from: from, p_to: to })) ?? [])
+  const [rows, off] = await Promise.all([rpc<Raw[] | null>('visits_statistics_range', { p_from: from, p_to: to }), fetchOfflistByRep(from, to)])
+  // each answer row is one rep and shift: add that shift's off-list visits (included in `visits`)
+  return toStatRows((rows ?? []).map((r) => {
+    const o = off?.get(Number(r.rep_id))
+    const sh = String(r.shift ?? '')
+    return { ...r, offlist: sh === 'AM' ? o?.offlist_am ?? 0 : sh === 'PM' ? o?.offlist_pm ?? 0 : sh === 'PH' ? o?.offlist_pharmacy ?? 0 : 0 }
+  }))
+}
+
+/** Visits to accounts outside the list, per rep and shift (offlist_rep_range, supabase/106). null when the function is not installed yet, so the reports still load. */
+export interface OfflistRep { offlist_am: number; offlist_pm: number; offlist_pharmacy: number; offlist_total: number }
+export async function fetchOfflistByRep(from: string, to: string): Promise<Map<number, OfflistRep> | null> {
+  const rows = await rpc<Raw[] | null>('offlist_rep_range', { p_from: from, p_to: to }).catch(() => null)
+  if (rows === null) return null
+  const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0)
+  return new Map(rows.map((r) => [Number(r.rep_id), { offlist_am: n(r.offlist_am), offlist_pm: n(r.offlist_pm), offlist_pharmacy: n(r.offlist_pharmacy), offlist_total: n(r.offlist_total) }]))
+}
+
+/** Same per manager / staff member (offlist_manager_range). */
+export async function fetchOfflistByManager(from: string, to: string): Promise<Map<number, OfflistRep> | null> {
+  const rows = await rpc<Raw[] | null>('offlist_manager_range', { p_from: from, p_to: to }).catch(() => null)
+  if (rows === null) return null
+  const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0)
+  return new Map(rows.map((r) => [Number(r.manager_id), { offlist_am: n(r.offlist_am), offlist_pm: n(r.offlist_pm), offlist_pharmacy: n(r.offlist_pharmacy), offlist_total: n(r.offlist_total) }]))
+}
+
+/** Per manager x rep x day, joint visits only (offlist_joint_range). Key: `${manager_id}|${rep_id}|${day}`. */
+export async function fetchOfflistJoint(from: string, to: string): Promise<Map<string, OfflistRep> | null> {
+  const out = new Map<string, OfflistRep>()
+  const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0)
+  try {
+    const rows = await rpcAll('offlist_joint_range', { p_from: from, p_to: to }, ['day', 'manager_id', 'rep_id'])
+    for (const r of rows) out.set(`${r.manager_id}|${r.rep_id}|${String(r.day).slice(0, 10)}`, { offlist_am: n(r.offlist_am), offlist_pm: n(r.offlist_pm), offlist_pharmacy: n(r.offlist_pharmacy), offlist_total: n(r.offlist_total) })
+  } catch { return null }
+  return out
 }

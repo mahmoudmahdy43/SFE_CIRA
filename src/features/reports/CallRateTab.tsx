@@ -20,6 +20,7 @@ import {
 const GROUP_TIP: Partial<Record<CallGroup, string>> = {
   working: 'Working days = all working slots of the rep (holidays removed).',
   field: 'Field days = working − vacation − office work − activities.',
+  offlist: 'Visits to accounts that are not on the rep\'s list. They are already counted inside Visits.',
   call_rate: 'Call rate = visits ÷ field days (per shift).',
 }
 const DOT = { success: 'bg-success', warning: 'bg-warning', danger: 'bg-danger' } as const
@@ -165,7 +166,7 @@ function buildCols(mode: ViewMode, showMissing: boolean, hidden: Set<string>, ta
         numeric: true,
         width: c.id === 'call_rate_pharmacy' ? 110 : undefined,
         value: (r) => r[c.id],
-        render: (r) => (c.id === 'field_days' ? fmtDays(r.field_days) : c.id === 'missing_days' ? fmtDays(r.missing_days) : c.id === 'visits_pharmacy' ? fmtCount(r.visits_pharmacy) : fmtCallRate(r.call_rate_pharmacy)),
+        render: (r) => (c.id === 'field_days' ? fmtDays(r.field_days) : c.id === 'missing_days' ? fmtDays(r.missing_days) : c.id === 'visits_pharmacy' ? fmtCount(r.visits_pharmacy) : c.id === 'offlist_pharmacy' ? fmtCount(r.offlist_pharmacy) : fmtCallRate(r.call_rate_pharmacy)),
       }))
     : []
   return [...stat, ...grouped, ...pharmacy]

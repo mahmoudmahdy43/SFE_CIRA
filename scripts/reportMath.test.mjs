@@ -55,9 +55,9 @@ t('call rate total recomputed from summed visits / field days; zero field days -
   assert.equal(m.totalCallRate([]).call_rate_total, null)
 })
 t('mode column visibility', () => {
-  assert.equal(m.callRateColumns('both', false).length, 7 * 3)
-  assert.equal(m.callRateColumns('both', true).length, 8 * 3)
-  assert.deepEqual(m.callRateColumns('am', false).map((c) => c.shift), Array(7).fill('am'))
+  assert.equal(m.callRateColumns('both', false).length, 8 * 3) // + Off-list visits
+  assert.equal(m.callRateColumns('both', true).length, 9 * 3)
+  assert.deepEqual(m.callRateColumns('am', false).map((c) => c.shift), Array(8).fill('am'))
   assert.ok(m.callRateColumns('pm', true).every((c) => c.shift === 'pm'))
 })
 const full = (o) => call({
@@ -71,7 +71,7 @@ t('export: fixed columns in the requested order, Actual Working = Field + Missin
   const r = full({ rep_id: 1 })
   const ex = m.exportCallRate([r], m.totalCallRate([r]), 'both', new Map([[1, extra({})]]), tg)
   assert.deepEqual(Object.keys(ex[0]), ['Direct Manager', 'BOX', 'Employee', 'Working Days', 'Actual Working Days', 'Daily Visits Target', 'Vacations', 'Office Work',
-    'Activities', 'Field Days', 'Non Field Days', 'Missing Days', 'Monthly Visits Target', 'Actual Visits', 'Direct Visits', 'Monthly Call Rate', 'Call Rate'])
+    'Activities', 'Field Days', 'Non Field Days', 'Missing Days', 'Monthly Visits Target', 'Actual Visits', 'Off-List Visits', 'Direct Visits', 'Monthly Call Rate', 'Call Rate'])
   const o = ex[0]
   assert.equal(o['Working Days'], 12); assert.equal(o['Actual Working Days'], 10); assert.equal(o['Vacations'], 2)
   assert.equal(o['Field Days'], 7); assert.equal(o['Non Field Days'], 2); assert.equal(o['Missing Days'], 1)
@@ -402,7 +402,7 @@ const jrow = (o) => jt.toJointRow({
 t('joint days: the spec example reads 1/2 AM, 6/10 PM, 3/5 pharmacy, 10/17 = 58.8% total', () => {
   const r = jrow({})
   const cols = jt.jointColumns('day', false)
-  assert.deepEqual(cols.map((c) => c.id), ['rep', 'line', 'box', 'day', 'rep_am', 'with_am', 'rep_pm', 'with_pm', 'rep_pharmacy', 'with_pharmacy', 'total_rep', 'total_with', 'cover'])
+  assert.deepEqual(cols.map((c) => c.id), ['rep', 'line', 'box', 'day', 'rep_am', 'with_am', 'rep_pm', 'with_pm', 'rep_pharmacy', 'with_pharmacy', 'total_rep', 'total_with', 'offlist', 'cover'])
   const txt = (id) => jt.jointText(cols.find((c) => c.id === id), r)
   assert.equal(txt('rep_am'), '2'); assert.equal(txt('with_am'), '1'); assert.equal(txt('rep_pm'), '10'); assert.equal(txt('with_pm'), '6')
   assert.equal(txt('rep_pharmacy'), '5'); assert.equal(txt('with_pharmacy'), '3'); assert.equal(txt('total_rep'), '17'); assert.equal(txt('total_with'), '10')
@@ -477,10 +477,10 @@ t('joint days: Excel grid has the title band, KPI strip, grouped header in the g
   const b0 = g.cells[gi + 2], b1 = g.cells[gi + 3]
   assert.equal(b0[0].v, 'Amr'); assert.equal(b0[0].s.fill, undefined); assert.equal(b1[0].s.fill.fgColor.rgb, 'F4F6F8') // zebra on every second row
   assert.equal(b1[4].v, '-'); assert.equal(b1[5].v, '-') // null AM cover
-  assert.equal(b0[3].v, '01-Sep-2026'); assert.equal(b0[12].z, '0.0%'); assert.equal(b0[12].v, 10 / 17)
+  assert.equal(b0[3].v, '01-Sep-2026'); assert.equal(b0[13].z, '0.0%'); assert.equal(b0[13].v, 10 / 17)
   const tr = g.cells[gi + 5]
   assert.equal(tr[0].v, 'TOTAL  (3 Days)'); assert.equal(tr[0].s.fill.fgColor.rgb, '20293A'); assert.equal(tr[4].s.fill.fgColor.rgb, '1B7A45'); assert.equal(tr[6].s.fill.fgColor.rgb, 'B81F27')
-  assert.equal(tr[8].s.fill.fgColor.rgb, '2C7E6E'); assert.equal(tr[12].s.fill.fgColor.rgb, '39465C'); assert.equal(tr[12].v, tot.cover_total)
+  assert.equal(tr[8].s.fill.fgColor.rgb, '2C7E6E'); assert.equal(tr[13].s.fill.fgColor.rgb, '39465C'); assert.equal(tr[13].v, tot.cover_total)
   assert.equal(g.widths.length, n); assert.equal(g.heights.length, g.cells.length)
 })
 t('joint days: flat CSV rows follow the table columns, coverage as a percentage number', () => {
@@ -756,3 +756,10 @@ t('employee performance: Field / Non Field / Missing Days columns come right aft
   assert.deepEqual([flat['Field Days'], flat['Non Field Days'], flat['Missing Days']], [9, 1, 2])
 })
 console.log(`\n${n} tests passed`)
+t('off-list: joint total and column are carried; defaults to 0 when the RPC is missing', () => {
+  const a = jt.toJointRow({ rep_id: 1, offlist_joint: 3 }), b = jt.toJointRow({ rep_id: 2 })
+  assert.equal(b.offlist_joint, 0)
+  assert.equal(jt.totalJointRow([a, b], 1).offlist_joint, 3)
+  const c = jt.jointColumns('day', false).find((x) => x.id === 'offlist')
+  assert.equal(jt.jointValue(c, a), 3)
+})

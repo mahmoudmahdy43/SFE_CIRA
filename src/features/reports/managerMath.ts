@@ -43,6 +43,10 @@ export interface ManagerRow {
   visits_am: number
   visits_pm: number
   visits_pharmacy: number
+  /** Of the visits above: to accounts outside the list (offlist_manager_range, supabase/106). */
+  offlist_am: number
+  offlist_pm: number
+  offlist_pharmacy: number
   call_rate_am: number | null
   call_rate_pm: number | null
   call_rate_pharmacy: number | null
@@ -87,6 +91,9 @@ export const toManagerRow = (r: Record<string, unknown>): ManagerRow => ({
   visits_am: num(r.visits_am),
   visits_pm: num(r.visits_pm),
   visits_pharmacy: num(r.visits_pharmacy),
+  offlist_am: num(r.offlist_am),
+  offlist_pm: num(r.offlist_pm),
+  offlist_pharmacy: num(r.offlist_pharmacy),
   call_rate_am: numOrNull(r.call_rate_am),
   call_rate_pm: numOrNull(r.call_rate_pm),
   call_rate_pharmacy: numOrNull(r.call_rate_pharmacy),
@@ -133,10 +140,10 @@ export const lineManagerOrder = (rows: ManagerRow[]): ManagerRow[] => [...rows].
 
 export type ManagerSums = Pick<
   ManagerRow,
-  'working_days' | 'field_days' | 'leave_days' | 'office_work_days' | 'activity_days' | 'missing_days' | 'single_visits' | 'double_visits' | 'visits_am' | 'visits_pm' | 'visits_pharmacy'
+  'working_days' | 'field_days' | 'leave_days' | 'office_work_days' | 'activity_days' | 'missing_days' | 'single_visits' | 'double_visits' | 'visits_am' | 'visits_pm' | 'visits_pharmacy' | 'offlist_am' | 'offlist_pm' | 'offlist_pharmacy'
 >
 const SUM_KEYS: (keyof ManagerSums)[] = [
-  'working_days', 'field_days', 'leave_days', 'office_work_days', 'activity_days', 'missing_days', 'single_visits', 'double_visits', 'visits_am', 'visits_pm', 'visits_pharmacy',
+  'working_days', 'field_days', 'leave_days', 'office_work_days', 'activity_days', 'missing_days', 'single_visits', 'double_visits', 'visits_am', 'visits_pm', 'visits_pharmacy', 'offlist_am', 'offlist_pm', 'offlist_pharmacy',
 ]
 export function totalManagers(rows: ManagerRow[]): ManagerSums {
   const t = Object.fromEntries(SUM_KEYS.map((k) => [k, 0])) as ManagerSums
@@ -184,6 +191,9 @@ export function exportManagers(rows: ManagerRow[], total: ManagerSums, withVisit
     ...(dates.includes('am') ? { 'AM Missing Dates': r.missing_dates_am } : {}),
     ...(dates.includes('pm') ? { 'PM Missing Dates': r.missing_dates_pm } : {}),
     'Single Visits': r.single_visits, 'Double Visits': r.double_visits,
+    ...(rates.includes('am') ? { 'Off-List Visits AM': r.offlist_am } : {}),
+    ...(rates.includes('pm') ? { 'Off-List Visits PM': r.offlist_pm } : {}),
+    ...(rates.includes('pharmacy') ? { 'Off-List Visits Pharmacy': r.offlist_pharmacy } : {}),
     ...(rates.includes('am') ? { 'Call Rate AM': r.call_rate_am } : {}),
     ...(rates.includes('pm') ? { 'Call Rate PM': r.call_rate_pm } : {}),
     ...(rates.includes('pharmacy') ? { 'Call Rate Pharmacy': r.call_rate_pharmacy } : {}),

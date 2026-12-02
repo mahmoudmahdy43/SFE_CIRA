@@ -14,7 +14,7 @@ import { useDateRange } from '../../context/DateRangeContext'
 import { PeriodBanner } from '../../components/app/PeriodBanner'
 import { rangeFileSlug } from '../../lib/dateRange'
 import { MONTHLY_ONLY_COLUMNS, MONTHLY_ONLY_TIP, aggregateRange, rangeByLine, rangeByManager } from './kpiRangeMath'
-import { kpiRepRows } from '../../lib/api/reports'
+import { fetchOfflistByRep, kpiRepRows } from '../../lib/api/reports'
 import { kpiTone, toneText } from '../../lib/kpi'
 import { cn } from '../../lib/utils'
 import { useAsync } from '../dashboard/useAsync'
@@ -53,6 +53,7 @@ function metricCols<T extends Metrics>(partial = false): Col<T>[] {
     m('covered', 'Covered', 'covered_doctors', fmtInt, (t) => fmtInt(t.covered_doctors)),
     m('coverage', 'Coverage %', 'coverage', fmtPct, (t) => fmtPct(t.coverage), 'Covered ÷ List doctors.'),
     m('total', 'Total Visits (C/PC)', 'total_visits', fmtInt, (t) => fmtInt(t.total_visits), 'PM-shift visits to Clinics and Poly Clinics. Pharmacy and AM Center / A / H are outside the KPI.'),
+    m('offlist', 'Off-list Visits (C/PC)', 'offlist_visits', fmtInt, (t) => fmtInt(t.offlist_visits), "PM visits to Clinics / Poly Clinics outside the rep's list. They are already inside Total Visits."),
     m('target', 'Target Visits', 'target_visits', fmtInt, (t) => fmtInt(t.target_visits), "Sum of Freq over the rep's Clinic / Poly Clinic list doctors."),
     m('valid', 'Valid Visits', 'valid_visits', fmtInt, (t) => fmtInt(t.valid_visits), 'Per doctor: visits capped at Freq.'),
     m('pcf', 'PCF %', 'pcf', fmtPct, (t) => fmtPct(t.pcf), 'Valid visits ÷ target visits.'),
@@ -148,11 +149,16 @@ export function KpiRepTab({ lines, filters, onFilters }: {
   const monthly = useAsync(partial ? 'kpi:skip' : `kpi:detail:${month}`, () => (partial ? Promise.resolve(null) : fetchMonthDetail(month)))
   const ranged = useAsync(partial ? `kpi:range:${from}:${to}` : 'kpi:skip', () => (partial ? fetchKpiRangeRows(from, to, month) : Promise.resolve(null)))
   const detail = partial ? ranged : monthly
+  const offlist = useAsync(`kpi:offlist:${from}:${to}`, () => fetchOfflistByRep(from, to))
   const all = useMemo<KpiRepRow[]>(() => {
-    if (partial) return (ranged.data as KpiRepRow[] | null) ?? []
-    const d = monthly.data as Awaited<ReturnType<typeof fetchMonthDetail>> | null
-    return d ? kpiRepRows(d, month) : []
-  }, [partial, ranged.data, monthly.data, month])
+    const base = partial ? (ranged.data as KpiRepRow[] | null) ?? [] : (() => {
+      const d = monthly.data as Awaited<ReturnType<typeof fetchMonthDetail>> | null
+      return d ? kpiRepRows(d, month) : []
+    })()
+    const off = offlist.data
+    // PM only, like Total Visits (C/PC); null while supabase/106 is not installed
+    return base.map((r) => ({ ...r, offlist_visits: off ? (off.get(r.rep_id)?.offlist_pm ?? 0) : null }))
+  }, [partial, ranged.data, monthly.data, month, offlist.data])
 
   const [excluded, setExcluded] = useState<Set<number>>(() => {
     try {

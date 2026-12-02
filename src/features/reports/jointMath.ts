@@ -51,6 +51,8 @@ export interface JointRow {
   joint_days: number | null
   rep_am: number; rep_pm: number; rep_pharmacy: number; rep_total: number
   joint_am: number; joint_pm: number; joint_pharmacy: number; joint_total: number
+  /** Of joint_total: joint visits to accounts outside the rep's list (offlist_joint_range, supabase/106). */
+  offlist_joint: number
   /** Ratios (0.59 = 59%); null when the rep had no visits in that shift. */
   cover_am: number | null; cover_pm: number | null; cover_pharmacy: number | null; cover_total: number | null
 }
@@ -77,6 +79,7 @@ export function toJointRow(r: Record<string, unknown>): JointRow {
     joint_days: numOrNull(r.joint_days),
     rep_am: n0(r.rep_am), rep_pm: n0(r.rep_pm), rep_pharmacy: n0(r.rep_pharmacy), rep_total: n0(r.rep_total),
     joint_am: n0(r.joint_am), joint_pm: n0(r.joint_pm), joint_pharmacy: n0(r.joint_pharmacy), joint_total: n0(r.joint_total),
+    offlist_joint: n0(r.offlist_joint),
     cover_am: numOrNull(r.cover_am), cover_pm: numOrNull(r.cover_pm), cover_pharmacy: numOrNull(r.cover_pharmacy), cover_total: numOrNull(r.cover_total),
   }
 }
@@ -136,11 +139,11 @@ const ratio = (joint: number, rep: number): number | null => (rep > 0 ? joint / 
 
 /** Pinned Total row: every numeric column summed, every coverage = SUM(joint) / SUM(rep) (never an average). */
 export function totalJointRow(rows: JointRow[], nDays: number): JointRow {
-  const sum = (k: 'rep_am' | 'rep_pm' | 'rep_pharmacy' | 'rep_total' | 'joint_am' | 'joint_pm' | 'joint_pharmacy' | 'joint_total') =>
+  const sum = (k: 'rep_am' | 'rep_pm' | 'rep_pharmacy' | 'rep_total' | 'joint_am' | 'joint_pm' | 'joint_pharmacy' | 'joint_total' | 'offlist_joint') =>
     rows.reduce((a, r) => a + r[k], 0)
   const t = {
     rep_am: sum('rep_am'), rep_pm: sum('rep_pm'), rep_pharmacy: sum('rep_pharmacy'), rep_total: sum('rep_total'),
-    joint_am: sum('joint_am'), joint_pm: sum('joint_pm'), joint_pharmacy: sum('joint_pharmacy'), joint_total: sum('joint_total'),
+    joint_am: sum('joint_am'), joint_pm: sum('joint_pm'), joint_pharmacy: sum('joint_pharmacy'), joint_total: sum('joint_total'), offlist_joint: sum('offlist_joint'),
   }
   return {
     month: rows[0]?.month ?? '', day: null, manager: null, manager_id: null,
@@ -198,7 +201,7 @@ export function monthBounds(month: string): { first: string; last: string } {
 }
 
 /* ------------------------------------ columns ------------------------------------ */
-export type ColKind = 'text' | 'date' | 'days' | 'rep' | 'with' | 'total_rep' | 'total_with' | 'cover'
+export type ColKind = 'text' | 'date' | 'days' | 'rep' | 'with' | 'total_rep' | 'total_with' | 'offlist' | 'cover'
 export interface JointColDef {
   id: string
   /** Two-line labels use "\n". */
@@ -228,6 +231,7 @@ export function jointColumns(mode: JointMode, showManager: boolean): JointColDef
   cols.push(
     { id: 'total_rep', header: 'Total\n(Rep)', group: 'tot', kind: 'total_rep' },
     { id: 'total_with', header: 'Total\n(With Manager)', group: 'tot', kind: 'total_with' },
+    { id: 'offlist', header: 'Off-List\n(With Manager)', group: 'tot', kind: 'offlist' },
     { id: 'cover', header: 'Coverage\n%', group: 'tot', kind: 'cover' },
   )
   return cols
@@ -245,6 +249,7 @@ export function jointValue(c: JointColDef, r: JointRow): string | number | null 
     case 'with': return c.shift && r[`cover_${c.shift}` as const] !== null ? r[`joint_${c.shift}` as const] : null
     case 'total_rep': return r.rep_total
     case 'total_with': return r.joint_total
+    case 'offlist': return r.offlist_joint
     case 'cover': return r.cover_total
   }
 }

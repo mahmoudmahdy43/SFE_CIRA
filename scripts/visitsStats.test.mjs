@@ -28,7 +28,7 @@ test('manager row = team sums and ratios from the sums; total row ends', () => {
 })
 test('screen columns follow the "Show" list; export has all', () => {
   const cols = buildColumns()
-  assert.equal(cols.length, 5 + 3 * 7 + 3 * 8 + 0) // ident 5; per shift 7 visit cols (+planned..double); 8 day cols
-  assert.deepEqual(cols.filter((c) => c.show && c.block === 'am').map((c) => c.header), ['Planned Visits AM', 'Visits AM', 'Plan Accuracy AM', 'Working Days AM', 'Non Field Days AM', 'Actual Field Days AM', 'Missing Days AM', 'Call Rate AM'])
+  assert.equal(cols.length, 5 + 3 * 8 + 3 * 8 + 0) // ident 5; per shift 8 visit cols (+off-list); 8 day cols
+  assert.deepEqual(cols.filter((c) => c.show && c.block === 'am').map((c) => c.header), ['Planned Visits AM', 'Visits AM', 'Off-List Visits AM', 'Plan Accuracy AM', 'Working Days AM', 'Non Field Days AM', 'Actual Field Days AM', 'Missing Days AM', 'Call Rate AM'])
   assert.equal(Object.keys(exportRows(buildLayout(rows))[1]).length, 1 + cols.length)
 })

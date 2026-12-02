@@ -29,6 +29,8 @@ export interface PerfRow extends RepIdentity {
   non_field_days: number | null
   missing_days: number | null
   total_visits: number | null
+  /** Of total_visits, the visits to accounts that are not on the rep's list (offlist_rep_range, supabase/106; null until installed). */
+  offlist_visits: number | null
   target_cr: number | null
   actual_cr: number | null
   list_doctors: number | null
@@ -61,6 +63,7 @@ export function toPerfRow(r: Record<string, unknown>): PerfRow {
     non_field_days: numOrNull(r.non_field_days),
     missing_days: numOrNull(r.missing_days),
     total_visits: numOrNull(r.total_visits),
+    offlist_visits: numOrNull(r.offlist_visits),
     target_cr: numOrNull(r.target_cr),
     actual_cr: numOrNull(r.actual_cr),
     list_doctors: numOrNull(r.list_doctors),
@@ -100,6 +103,7 @@ export const PERF_COLS: PerfCol[] = [
   { id: 'nonfield', header: 'Non Field Days', group: 'ident', kind: 'int', width: 11, value: (r) => r.non_field_days },
   { id: 'missing', header: 'Missing Days', group: 'ident', kind: 'int', width: 11, value: (r) => r.missing_days },
   { id: 'visits', header: 'Total Visits', group: 'call', kind: 'int', width: 10, value: (r) => r.total_visits },
+  { id: 'offlist', header: 'Off-List Visits', group: 'call', kind: 'int', width: 11, value: (r) => r.offlist_visits },
   { id: 'target', header: 'Target CR', group: 'call', kind: 'cr', width: 10, value: (r) => r.target_cr },
   { id: 'actual', header: 'Actual CR', group: 'call', kind: 'cr', width: 10, value: (r) => r.actual_cr },
   { id: 'list', header: 'List', group: 'cover', kind: 'int', width: 8, value: (r) => r.list_doctors },

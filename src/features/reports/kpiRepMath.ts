@@ -32,6 +32,8 @@ export interface Metrics {
   covered_doctors: number | null
   coverage: number | null
   total_visits: number | null
+  /** Of total_visits, the PM visits to accounts that are not on the rep's list (offlist_rep_range). null until supabase/106 is installed. */
+  offlist_visits: number | null
   target_visits: number | null
   valid_visits: number | null
   pcf: number | null
@@ -79,6 +81,7 @@ export function toKpiRepRow(r: Record<string, unknown>): KpiRepRow {
     covered_doctors: numOrNull(r.covered_doctors),
     coverage: numOrNull(r.coverage),
     total_visits: total,
+    offlist_visits: numOrNull(r.offlist_visits),
     target_visits,
     valid_visits,
     pcf, // valid visits / target visits, recomputed here (the view's own pcf is the old definition)
@@ -104,7 +107,7 @@ export interface KpiGroup extends Metrics {
 
 /** Sums the given reps and recomputes every ratio from those sums. */
 export function aggregate(rows: KpiRepRow[]): Metrics & { reps: number } {
-  const sum = (k: 'list_doctors' | 'covered_doctors' | 'total_visits' | 'target_visits' | 'valid_visits' | 'days_pm' | 'missing_pm' | 'expected_visits' | 'visits_pm') =>
+  const sum = (k: 'list_doctors' | 'covered_doctors' | 'total_visits' | 'offlist_visits' | 'target_visits' | 'valid_visits' | 'days_pm' | 'missing_pm' | 'expected_visits' | 'visits_pm') =>
     rows.reduce((a, r) => a + n0(r[k]), 0)
   const list = sum('list_doctors')
   const covered = sum('covered_doctors')
@@ -122,6 +125,7 @@ export function aggregate(rows: KpiRepRow[]): Metrics & { reps: number } {
     covered_doctors: covered,
     coverage,
     total_visits: total,
+    offlist_visits: sum('offlist_visits'),
     target_visits: target,
     valid_visits: valid,
     pcf,
@@ -183,6 +187,7 @@ function metricCells(m: Metrics): ExportRow {
     Covered: m.covered_doctors,
     'Coverage %': pct(m.coverage),
     'Total Visits (C/PC)': m.total_visits,
+    'Off-List Visits (C/PC)': m.offlist_visits,
     'Target Visits': m.target_visits,
     'Valid Visits': m.valid_visits,
     'PCF %': pct(m.pcf),

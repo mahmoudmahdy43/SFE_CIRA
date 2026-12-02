@@ -9,8 +9,8 @@ export const SHIFTS = ['am', 'pm', 'ph'] as const
 export type StatShift = (typeof SHIFTS)[number]
 export const SHIFT_NAME: Record<StatShift, string> = { am: 'AM', pm: 'PM', ph: 'PH' }
 
-export interface Counts { visits: number; planned: number; direct: number; single: number; double: number; working: number; vac: number; ow: number; act: number; field: number; missing: number }
-export const ZERO: Counts = { visits: 0, planned: 0, direct: 0, single: 0, double: 0, working: 0, vac: 0, ow: 0, act: 0, field: 0, missing: 0 }
+export interface Counts { visits: number; /** of visits: to accounts outside the rep's list */ offlist: number; planned: number; direct: number; single: number; double: number; working: number; vac: number; ow: number; act: number; field: number; missing: number }
+export const ZERO: Counts = { visits: 0, offlist: 0, planned: 0, direct: 0, single: 0, double: 0, working: 0, vac: 0, ow: 0, act: 0, field: 0, missing: 0 }
 
 export interface StatRow extends RepIdentity {
   line_name: string | null
@@ -38,7 +38,7 @@ export function toStatRows(raw: Record<string, unknown>[]): StatRow[] {
     const sh = String(r.shift ?? '').toLowerCase() as StatShift
     if (!SHIFTS.includes(sh)) continue
     row[sh] = {
-      visits: n0(r.visits), planned: n0(r.planned), direct: n0(r.direct), single: n0(r.single_v), double: n0(r.double_v),
+      visits: n0(r.visits), offlist: n0(r.offlist), planned: n0(r.planned), direct: n0(r.direct), single: n0(r.single_v), double: n0(r.double_v),
       working: n0(r.working), vac: n0(r.vac), ow: n0(r.ow), act: n0(r.act), field: n0(r.field), missing: n0(r.missing),
     }
   }
@@ -47,7 +47,7 @@ export function toStatRows(raw: Record<string, unknown>[]): StatRow[] {
 
 export function addCounts(a: Counts, b: Counts): Counts {
   return {
-    visits: a.visits + b.visits, planned: a.planned + b.planned, direct: a.direct + b.direct, single: a.single + b.single, double: a.double + b.double,
+    visits: a.visits + b.visits, offlist: a.offlist + b.offlist, planned: a.planned + b.planned, direct: a.direct + b.direct, single: a.single + b.single, double: a.double + b.double,
     working: a.working + b.working, vac: a.vac + b.vac, ow: a.ow + b.ow, act: a.act + b.act, field: a.field + b.field, missing: a.missing + b.missing,
   }
 }
@@ -96,6 +96,7 @@ export function buildColumns(): StatCol[] {
   for (const s of SHIFTS) {
     cols.push(c(s, 'planned', 'Planned Visits', 'int', true, (x) => x.planned))
     cols.push(c(s, 'visits', 'Visits', 'int', true, (x) => x.visits))
+    cols.push(c(s, 'offlist', 'Off-List Visits', 'int', true, (x) => x.offlist))
     cols.push(c(s, 'achieved', 'Achieved Visits', 'int', false, (x) => x.planned))
     if (s === 'am') cols.push(c(s, 'direct', 'Direct Visits', 'int', false, (x) => x.direct))
     cols.push(c(s, 'acc', 'Plan Accuracy', 'pct', true, planAccuracy))

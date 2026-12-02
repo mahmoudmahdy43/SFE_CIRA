@@ -37,7 +37,7 @@ export interface CoverageRow extends RepIdentity {
   coverage: number | null
 }
 
-export const CALL_GROUPS = ['working', 'field', 'leave', 'ow', 'activity', 'visits', 'call_rate', 'missing'] as const
+export const CALL_GROUPS = ['working', 'field', 'leave', 'ow', 'activity', 'visits', 'offlist', 'call_rate', 'missing'] as const
 export type CallGroup = (typeof CALL_GROUPS)[number]
 export type CountGroup = Exclude<CallGroup, 'call_rate'>
 export type CallRateRow = RepIdentity & { [K in `${CountGroup}_${Shift}`]: number } & {
@@ -46,6 +46,8 @@ export type CallRateRow = RepIdentity & { [K in `${CountGroup}_${Shift}`]: numbe
   call_rate_total: number | null
   /** Pharmacy is a separate group: never part of the AM / PM / Total columns above. */
   visits_pharmacy: number
+  /** Visits to accounts outside the rep's list (already inside the Visits columns). */
+  offlist_pharmacy: number
   field_days: number
   /** Pharmacy day slots: worked = a pharmacy visit that day, missing = none. */
   worked_ph: number
@@ -89,6 +91,7 @@ export function toCallRateRow(r: Record<string, unknown>): CallRateRow {
   }
   for (const s of ['am', 'pm', 'total'] as const) out[`call_rate_${s}`] = numOrNull(r[`call_rate_${s}`])
   out.visits_pharmacy = n0(r.visits_pharmacy)
+  out.offlist_pharmacy = n0(r.offlist_pharmacy)
   out.field_days = n0(r.field_days)
   out.worked_ph = n0(r.worked_ph)
   out.missing_ph = n0(r.missing_ph)
@@ -133,6 +136,7 @@ export function totalCallRate(rows: CallRateRow[]): CallRateRow {
   t.call_rate_pm = ratio(t.visits_pm, t.field_pm)
   t.call_rate_total = ratio(t.visits_total, t.field_total)
   t.visits_pharmacy = rows.reduce((a, r) => a + r.visits_pharmacy, 0)
+  t.offlist_pharmacy = rows.reduce((a, r) => a + r.offlist_pharmacy, 0)
   t.field_days = rows.reduce((a, r) => a + r.field_days, 0)
   t.worked_ph = rows.reduce((a, r) => a + r.worked_ph, 0)
   t.missing_ph = rows.reduce((a, r) => a + r.missing_ph, 0)
@@ -196,7 +200,7 @@ export function managerOptions(rows: RepIdentity[], lineId: number | null): stri
 /* ------------------------------------ call-rate columns / modes ------------------------------------ */
 export const GROUP_LABEL: Record<CallGroup, string> = {
   working: 'Working days', field: 'Field days', leave: 'Vacation', ow: 'Office work',
-  activity: 'Activities', visits: 'Visits', call_rate: 'Call rate', missing: 'Missing days',
+  activity: 'Activities', visits: 'Visits', offlist: 'Off-list visits', call_rate: 'Call rate', missing: 'Missing days',
 }
 export const SHIFT_LABEL: Record<Shift, string> = { am: 'AM', pm: 'PM', total: 'Total' }
 
@@ -215,12 +219,13 @@ export function callRateColumns(mode: ViewMode, showMissing: boolean): CallCol[]
   )
 }
 
-export interface PharmacyCol { id: 'field_days' | 'missing_days' | 'visits_pharmacy' | 'call_rate_pharmacy'; header: string; decimals: number }
+export interface PharmacyCol { id: 'field_days' | 'missing_days' | 'visits_pharmacy' | 'offlist_pharmacy' | 'call_rate_pharmacy'; header: string; decimals: number }
 /** Pharmacy group: shown in All and Pharmacy views only. */
 export const PHARMACY_COLS: PharmacyCol[] = [
   { id: 'field_days', header: 'Field Days', decimals: 1 },
   { id: 'missing_days', header: 'Missing Days', decimals: 1 },
   { id: 'visits_pharmacy', header: 'Pharmacy Visits', decimals: 0 },
+  { id: 'offlist_pharmacy', header: 'Pharmacy Off-list', decimals: 0 },
   { id: 'call_rate_pharmacy', header: 'Pharmacy Call Rate', decimals: 2 },
 ]
 export const showsPharmacy = (mode: ViewMode): boolean => mode === 'both' || mode === 'pharmacy'
@@ -312,6 +317,7 @@ export function exportCallRate(
       'Missing Days': missing / div,
       'Monthly Visits Target': monthly,
       'Actual Visits': visits,
+      'Off-List Visits': mode === 'pharmacy' ? r.offlist_pharmacy : r[`offlist_${s}`],
       'Direct Visits': direct,
       'Monthly Call Rate': round(monthly !== null && monthly > 0 ? (visits / monthly) * 100 : null, 1),
       'Call Rate': round(fieldSlots > 0 ? visits / (fieldSlots / div) : null, 2),
