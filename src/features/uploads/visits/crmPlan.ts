@@ -2,7 +2,7 @@
 import { addDaysIso } from '../../../lib/norm.ts'
 
 export type CrmKind = 'visits' | 'gps' | 'leaves'
-export interface CrmJob { kind: CrmKind; team: number; from: string; to: string }
+export interface CrmJob { kind: CrmKind; team: number; from: string; to: string; /** CRM employee id: one person's report instead of the team's */ emp?: number }
 export interface CrmLine { line: number; team: number; label: string }
 
 /** Hub line number -> CRM team id (CIRA 1 = team 1, CIRA 2 = team 3, CIRA 3 = team 4). */
@@ -50,6 +50,30 @@ export function buildJobs(lines: number[], from: string, to: string, withGps: bo
 }
 
 /** "c_1_…" makes the upload wizard suggest line 1 (guessLineNumber); the date range keeps the names unique. */
-export function fileNameFor(kind: CrmKind, line: number, from: string, to: string): string {
-  return `${kind === 'gps' ? 'gps_' : ''}c_${line}_${from}_${to}.xls`
+export function fileNameFor(kind: CrmKind, line: number, from: string, to: string, emp?: number): string {
+  return `${kind === 'gps' ? 'gps_' : ''}c_${line}_${from}_${to}${emp ? `_e${emp}` : ''}.xls`
+}
+
+/**
+ * Extra jobs for people the team report leaves out (resigned / inactive): one report per person for the whole range.
+ * `extra` = { team: employee ids } of the people NOT in the team's default list.
+ */
+export function buildInactiveJobs(lines: number[], from: string, to: string, withGps: boolean, extra: Record<number, number[]>, gpsOnly = false): { job: CrmJob; line: number }[] {
+  const out: { job: CrmJob; line: number }[] = []
+  for (const l of CRM_LINES) {
+    if (!lines.includes(l.line)) continue
+    for (const emp of extra[l.team] ?? []) {
+      if (!gpsOnly) out.push({ job: { kind: 'visits', team: l.team, from, to, emp }, line: l.line })
+      if (withGps || gpsOnly) out.push({ job: { kind: 'gps', team: l.team, from, to, emp }, line: l.line })
+    }
+  }
+  return out
+}
+
+/** The ids in the other status lists of the CRM employee drop-down that the default list ('1') does not have. */
+export function inactiveIds(lists: Record<string, { id: number }[]>): number[] {
+  const base = new Set((lists['1'] ?? []).map((e) => e.id))
+  const out = new Set<number>()
+  for (const [k, list] of Object.entries(lists)) if (k !== '1') for (const e of list) if (!base.has(e.id)) out.add(e.id)
+  return [...out].sort((a, b) => a - b)
 }

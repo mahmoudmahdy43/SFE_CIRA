@@ -29,7 +29,7 @@ const TEAMS = new Set([1, 3, 4])
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-interface Job { kind: 'visits' | 'gps' | 'leaves'; team: number; from: string; to: string }
+interface Job { kind: 'visits' | 'gps' | 'leaves'; team: number; from: string; to: string; /** one employee (CRM id) instead of the whole team: reaches resigned / inactive employees, whom the team report leaves out */ emp?: number }
 interface CoachingReq { team: number; month: string; emps?: number[] }
 
 /** Only these report pages can be read; anything else is refused before a request is made. */
@@ -124,9 +124,9 @@ class Crm {
   }
 
   /** The team's employee list (the options the CRM fills into its Employee drop-down). */
-  async teamEmployees(team: number): Promise<{ id: number; name: string }[]> {
+  async teamEmployees(team: number, status = '1'): Promise<{ id: number; name: string }[]> {
     const url = new URL('show_data.php', this.base)
-    url.search = new URLSearchParams({ page: 'teamemplist', p1: '', p2: 'teamemplist', p3: String(team), p4: '', p5: '', p6: '1' }).toString()
+    url.search = new URLSearchParams({ page: 'teamemplist', p1: '', p2: 'teamemplist', p3: String(team), p4: '', p5: '', p6: status }).toString()
     const res = await this.paced(() => fetch(url, { redirect: 'manual', headers: this.headers(new URL('report_coaching_summary_search.php', this.base).href), signal: AbortSignal.timeout(60_000) }))
     this.takeCookie(res)
     const text = await res.text()
@@ -177,14 +177,17 @@ Deno.serve(async (req) => {
   if (adminErr) return json({ error: 'Administrators only.' }, 403)
 
   // 2. validate the request
-  let body: { jobs?: Job[]; ids?: number[]; coaching?: CoachingReq; start?: number }
+  let body: { jobs?: Job[]; ids?: number[]; coaching?: CoachingReq; employees?: { team: number }; start?: number }
   try { body = await req.json() } catch { return json({ error: 'Invalid JSON' }, 400) }
   const jobs = body.jobs ?? []
   const ids = body.ids ?? []
   const start = Math.max(0, Number(body.start ?? 0) | 0)
   const detailMode = ids.length > 0
   const co = body.coaching
-  if (co) {
+  const lister = body.employees
+  if (lister) {
+    if (!TEAMS.has(lister.team)) return json({ error: 'Bad employees request' }, 400)
+  } else if (co) {
     const emps = co.emps ?? []
     if (!TEAMS.has(co.team) || !MONTH.test(co.month) || emps.length > MAX_EMPS || emps.some((x) => !Number.isSafeInteger(x) || x <= 0)) return json({ error: 'Bad coaching request' }, 400)
   } else if (detailMode) {
@@ -192,7 +195,7 @@ Deno.serve(async (req) => {
   } else {
     if (jobs.length === 0 || jobs.length > MAX_JOBS) return json({ error: `Send 1 to ${MAX_JOBS} jobs` }, 400)
     for (const j of jobs) {
-      if (!(j.kind in PATH) || !TEAMS.has(j.team) || !DATE.test(j.from) || !DATE.test(j.to) || j.from > j.to) return json({ error: `Bad job: ${JSON.stringify(j)}` }, 400)
+      if (!(j.kind in PATH) || !TEAMS.has(j.team) || !DATE.test(j.from) || !DATE.test(j.to) || j.from > j.to || (j.emp !== undefined && (!Number.isSafeInteger(j.emp) || j.emp <= 0))) return json({ error: `Bad job: ${JSON.stringify(j)}` }, 400)
     }
   }
 
@@ -206,6 +209,12 @@ Deno.serve(async (req) => {
   let next: number | null = null
   try {
     await crm.login()
+    if (lister) {
+      // the Employee drop-down under every status value the CRM form may send: the Hub keeps the people who are not in the default list
+      const lists: Record<string, { id: number; name: string }[]> = {}
+      for (const v of ['1', '0', '2', '3', '']) lists[v === '' ? 'blank' : v] = await crm.teamEmployees(lister.team, v)
+      return json({ lists })
+    }
     if (co) {
       if (!co.emps || co.emps.length === 0) return json({ emps: await crm.teamEmployees(co.team) })
       const out: { emp: number; ok: boolean; html?: string; error?: string }[] = []
@@ -227,9 +236,9 @@ Deno.serve(async (req) => {
       if (Date.now() - t0 > BUDGET_MS) { next = i; break }
       const t1 = Date.now()
       try {
-        let html = await crm.report(jobs[i], '0')
+        let html = await crm.report(jobs[i], jobs[i].emp ? String(jobs[i].emp) : '0')
         // the GPS form may want a blank employee instead of 0: retry once when nothing came back
-        if (jobs[i].kind === 'gps' && !hasRows(html)) { const alt = await crm.report(jobs[i], ''); if (hasRows(alt)) html = alt }
+        if (jobs[i].kind === 'gps' && !hasRows(html)) { const alt = await crm.report(jobs[i], jobs[i].emp ? String(jobs[i].emp) : ''); if (hasRows(alt)) html = alt }
         results.push({ i, ok: true, html, bytes: html.length, seconds: Math.round((Date.now() - t1) / 100) / 10 })
       } catch (e) {
         results.push({ i, ok: false, error: e instanceof Error ? e.message : 'failed' })

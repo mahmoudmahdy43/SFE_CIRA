@@ -14,6 +14,8 @@ export default function CrmPullPanel({ onFiles }: { onFiles: (files: File[]) => 
   const [to, setTo] = useState(addDaysIso(todayIso(), -1))
   const [withGps, setWithGps] = useState(true)
   const [gpsOnly, setGpsOnly] = useState(false)
+  const [withInactive, setWithInactive] = useState(true)
+  const [note, setNote] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [prog, setProg] = useState<{ done: number; total: number; label: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -40,11 +42,15 @@ export default function CrmPullPanel({ onFiles }: { onFiles: (files: File[]) => 
   const problem = lines.length === 0 ? 'Pick at least one line.' : validRange(from, to)
 
   const run = async () => {
-    setError(null); setFailed([]); setBusy(true)
+    setError(null); setFailed([]); setNote(null); setBusy(true)
     abort.current = new AbortController()
     try {
-      const out = await pullFromCrm(lines, from, to, withGps, setProg, abort.current.signal, gpsOnly)
+      const out = await pullFromCrm(lines, from, to, withGps, setProg, abort.current.signal, gpsOnly, withInactive)
       setFailed(out.failed)
+      if (out.inactive) {
+        const n = Object.values(out.inactive).reduce((a, b) => a + b, 0)
+        setNote(n === 0 ? 'No resigned / inactive employees were found in the CRM employee list, so only the team reports were pulled. If visits of resigned reps are still missing, tell me.' : `Also pulled ${n} resigned / inactive employee(s) one by one (${Object.entries(out.inactive).map(([l, c]) => `CIRA ${l}: ${c}`).join(', ')}).`)
+      }
       if (out.files.length === 0) setError('The CRM returned nothing. Check the credentials secret and the dates.')
       else onFiles(out.files)
     } catch (e) {
@@ -71,9 +77,11 @@ export default function CrmPullPanel({ onFiles }: { onFiles: (files: File[]) => 
         <label className="text-xs">To <Input type="date" value={to} disabled={busy} onChange={(e) => setTo(e.target.value)} className="mt-1 w-40" /></label>
         <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={withGps || gpsOnly} disabled={busy || gpsOnly} onChange={(e) => setWithGps(e.target.checked)} /> Include GPS</label>
         <label className="flex items-center gap-1.5 text-sm" title="Only the GPS reports: adds coordinates to visits that are already loaded (clinics and pharmacies), without touching the visits"><input type="checkbox" checked={gpsOnly} disabled={busy} onChange={(e) => setGpsOnly(e.target.checked)} /> GPS only</label>
+        <label className="flex items-center gap-1.5 text-sm" title="The CRM team report leaves out resigned / inactive employees, so their visits (and the Double visits of their managers and Field Trainers) would be missing"><input type="checkbox" checked={withInactive} disabled={busy} onChange={(e) => setWithInactive(e.target.checked)} /> Include resigned reps</label>
         <Button onClick={() => void run()} disabled={busy || problem !== null}>{busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <CloudDownload className="h-4 w-4" aria-hidden />} Pull</Button>
         {busy && <Button variant="outline" onClick={() => abort.current?.abort()}>Cancel</Button>}
       </div>
+      {note && <p className="mt-2 text-xs text-muted-foreground">{note}</p>}
       {problem && !busy && <p className="mt-2 text-xs text-muted-foreground">{problem}</p>}
       {busy && prog && (
         <div className="mt-3" aria-busy="true">

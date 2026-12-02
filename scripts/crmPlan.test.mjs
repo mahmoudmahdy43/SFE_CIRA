@@ -1,6 +1,6 @@
 // Run: npm run test:crm-plan
 import assert from 'node:assert/strict'
-import { chunkRange, buildJobs, fileNameFor, validRange, daysBetween } from '../src/features/uploads/visits/crmPlan.ts'
+import { chunkRange, buildJobs, buildInactiveJobs, inactiveIds, fileNameFor, validRange, daysBetween } from '../src/features/uploads/visits/crmPlan.ts'
 import { guessLineNumber } from '../src/features/uploads/visits/rawVisitsParse.ts'
 import { parseDroppedFile } from '../src/features/uploads/visits/territoryParse.ts'
 import fs from 'node:fs'
@@ -44,3 +44,14 @@ if (gpsPath && fs.existsSync(gpsPath)) {
   })
 }
 console.log(`${n} tests passed`)
+
+t('inactive people: ids only in the other status lists; one job per person for the whole range; file name carries the employee', () => {
+  assert.deepEqual(inactiveIds({ 1: [{ id: 5 }, { id: 6 }], 0: [{ id: 5 }, { id: 6 }, { id: 9 }, { id: 8 }], 2: [{ id: 9 }] }), [8, 9])
+  assert.deepEqual(inactiveIds({ 1: [{ id: 5 }] }), [])
+  const j = buildInactiveJobs([2, 3], '2026-11-01', '2026-11-30', true, { 3: [8, 9], 4: [7] })
+  assert.equal(j.length, 6) // line 2 (team 3): 2 people x (visits + gps); line 3 (team 4): 1 x 2
+  assert.deepEqual(j[0], { job: { kind: 'visits', team: 3, from: '2026-11-01', to: '2026-11-30', emp: 8 }, line: 2 })
+  assert.equal(buildInactiveJobs([1], '2026-11-01', '2026-11-30', true, { 3: [8] }).length, 0)
+  assert.equal(guessLineNumber(fileNameFor('visits', 2, '2026-11-01', '2026-11-30', 8)), 2)
+  assert.notEqual(fileNameFor('visits', 2, '2026-11-01', '2026-11-30', 8), fileNameFor('visits', 2, '2026-11-01', '2026-11-30'))
+})
