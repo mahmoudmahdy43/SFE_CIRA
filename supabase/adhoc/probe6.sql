@@ -8,10 +8,13 @@ select 'clean5='||portal_clean_name('د.منى سعد');
 select 'norm='||portal_norm('أحمد مصطفى هدى');
 select 'phone='||portal_valid_phone('٠١٠١٢٣٤٥٦٧٨');
 begin;
-create temp table ctx as select
-  (select id from auth.users where email='rep-1c0038@portal.cira.app') rep_u,
-  (select user_id from user_roles where manager_id = portal_box_manager(portal_rep_box((select rep_id from user_roles where user_id=(select id from auth.users where email='rep-1c0038@portal.cira.app'))))) mgr_u,
-  (select user_id from user_roles where role='admin' limit 1) adm_u;
+create temp table ctx as
+with pick as (
+  select ur.user_id rep_u, ur.rep_id, portal_box_manager(portal_rep_box(ur.rep_id)) mgr_id
+  from user_roles ur where ur.role='rep' and portal_rep_box(ur.rep_id) is not null
+    and exists (select 1 from user_roles m where m.manager_id = portal_box_manager(portal_rep_box(ur.rep_id)))
+  order by ur.rep_id limit 1)
+select rep_u, (select user_id from user_roles where manager_id = pick.mgr_id) mgr_u, (select user_id from user_roles where role='admin' limit 1) adm_u from pick;
 grant select on ctx to authenticated;
 select 'mgr_user_found='||(mgr_u is not null) from ctx;
 set local role authenticated;
