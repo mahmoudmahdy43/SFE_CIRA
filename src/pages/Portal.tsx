@@ -293,6 +293,7 @@ function ManagerView() {
 
 const category = (r: PortalRequest) => (r.kind === 'add' ? `New account · ${r.account_type ?? ''}` : KIND_LABEL[r.kind])
 
+/** Same columns, same order as the CRM templates (Addition_Template.xls / Deactivation_Pulpo_Template.xls). */
 function exportSheets(data: ExportRow[]) {
   const sheets: { name: string; rows: Record<string, string | number | null>[] }[] = []
   const put = (name: string, row: Record<string, string | number | null>) => {
@@ -301,20 +302,25 @@ function exportSheets(data: ExportRow[]) {
     if (!s) { s = { name: n, rows: [] }; sheets.push(s) }
     s.rows.push(row)
   }
+  const v = (x: unknown) => (x ?? null) as string | number | null
   for (const d of data) {
-    const base = { Line: d.line as string, 'Line ID': d.crm_line_id as number, 'Rep code': d.rep_code as string, 'Rep name': d.rep_name as string }
     if (d.kind === 'add') {
-      put(`${d.account_type} ${d.line}`, { ...base, 'Account type': d.account_type as string, 'Account type ID': d.crm_account_type_id as number,
-        'Account name': d.account_name as string, Department: d.department as string, 'Doctor name': d.doctor_name as string, Address: d.address as string, Phone: d.phone as string,
-        Territory: d.territory as string, 'Territory ID': d.crm_territory_id as number, Brick: d.brick as string, 'Brick ID': d.crm_brick_id as number,
-        Speciality: d.speciality as string, 'Speciality ID': d.crm_speciality_id as number, Class: d.class as string, Notes: d.notes as string })
+      const phone = String(d.phone ?? '')
+      put(`Add ${d.account_type} ${d.line}`, {
+        Name: v(d.account_name) ?? v(d.doctor_name), Address: v(d.address), Phone: v(d.phone), Fax: null, Mobile: /^01/.test(phone) ? phone : null,
+        Notes: v(d.notes), Territory: v(d.territory), 'Ter. ID': v(d.crm_territory_id), Brick: v(d.brick), 'Brick ID': v(d.crm_brick_id),
+        'Doctor Name': v(d.doctor_name), Specialty: v(d.speciality), 'Specialty ID': v(d.crm_speciality_id), Tel: null, Email: null, '': null,
+        Class: v(d.class), 'Class ID': v(d.crm_class_id) })
     } else if (d.kind === 'deactivate') {
-      put(`Deactivate ${d.line}`, { ...base, 'Account ID': d.account_id as string, 'Doctor ID': d.doctor_ext_id as string, 'Doctor name': d.current_doctor as string, Reason: d.reason as string })
+      put(`Deactivate ${d.line}`, {
+        Line: v(d.line), 'Line ID': v(d.crm_line_id), 'Account Name': v(d.current_account), 'Account ID': v(d.account_id),
+        'Doctor Name': v(d.current_doctor), 'Doctor ID': v(d.doctor_ext_id), 'Account Type': v(d.current_account_type), 'Acc Type ID': v(d.crm_current_acc_type_id) })
     } else {
       const c = (d.changes ?? {}) as Record<string, { old: string | null; new: string }>
-      put(`Edit ${d.line}`, { ...base, 'Account ID': d.account_id as string, 'Doctor ID': d.doctor_ext_id as string, 'Doctor name': d.current_doctor as string,
-        'New name': c.doctor_name?.new ?? null, 'New phone': c.phone?.new ?? null, 'New address': c.address?.new ?? null, 'New speciality': c.speciality?.new ?? null,
-        'New class': c.class?.new ?? null, 'New territory': c.territory?.new ?? null, 'New brick': c.brick?.new ?? null, Notes: d.notes as string })
+      put(`Edit ${d.line}`, { Line: v(d.line), 'Line ID': v(d.crm_line_id), 'Account Name': v(d.current_account), 'Account ID': v(d.account_id),
+        'Doctor Name': v(d.current_doctor), 'Doctor ID': v(d.doctor_ext_id), 'New name': c.doctor_name?.new ?? null, 'New phone': c.phone?.new ?? null,
+        'New address': c.address?.new ?? null, 'New speciality': c.speciality?.new ?? null, 'New class': c.class?.new ?? null,
+        'New territory': c.territory?.new ?? null, 'New brick': c.brick?.new ?? null, Notes: v(d.notes) })
     }
   }
   return sheets

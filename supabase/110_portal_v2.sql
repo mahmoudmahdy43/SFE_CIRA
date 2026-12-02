@@ -417,7 +417,8 @@ drop function if exists portal_export_rows(bigint[]);
 create or replace function portal_export_rows(p_ids bigint[]) returns table(
   id bigint, kind text, line text, crm_line_id int, rep_code text, rep_name text, account_type text, crm_account_type_id int,
   doctor_name text, account_name text, department text, address text, phone text, territory text, crm_territory_id int, brick text, crm_brick_id int,
-  speciality text, crm_speciality_id int, class text, notes text, doctor_id int, account_id text, doctor_ext_id text, current_doctor text, changes jsonb, reason text)
+  speciality text, crm_speciality_id int, class text, crm_class_id int, notes text, doctor_id int, account_id text, doctor_ext_id text, current_doctor text,
+  current_account text, current_account_type text, crm_current_acc_type_id int, changes jsonb, reason text)
 language plpgsql stable security definer set search_path = public as $$
 begin
   if not is_admin() then raise exception 'admin only'; end if;
@@ -429,8 +430,9 @@ begin
          q.brick,
          (select g.crm_brick_id from portal_geo g where g.line_id = q.line_id and g.territory_name = q.territory and g.brick_name = q.brick limit 1),
          q.speciality, (select pr.crm_id from portal_ref pr where pr.kind='speciality' and pr.name = q.speciality),
-         q.class, q.notes, q.doctor_id, d.account_id, d.doctor_ext_id, d.doctor_name, q.changes, q.reason
-  from portal_requests q join reps r on r.id = q.rep_id left join lines l on l.id = q.line_id left join doctors d on d.id = q.doctor_id
+         q.class, (select pr.crm_id from portal_ref pr where pr.kind='class' and pr.name = q.class), q.notes, q.doctor_id, d.account_id, d.doctor_ext_id, d.doctor_name,
+         d.account_name, dat.name, (select pr.crm_id from portal_ref pr where pr.kind='account_type' and pr.name = regexp_replace(dat.name,'s$','')), q.changes, q.reason
+  from portal_requests q join reps r on r.id = q.rep_id left join lines l on l.id = q.line_id left join doctors d on d.id = q.doctor_id left join account_types dat on dat.id = d.account_type_id
   where q.id = any(p_ids) order by q.id;
 end $$;
 
