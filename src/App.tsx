@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { Clock, LogOut, ShieldAlert } from 'lucide-react'
+import { LogOut, ShieldAlert } from 'lucide-react'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { MonthProvider } from './context/MonthContext'
 import { DateRangeProvider } from './context/DateRangeContext'
@@ -27,8 +27,9 @@ import ListCleaning from './pages/ListCleaning'
 import Profile from './pages/Profile'
 import DailyReporting from './pages/DailyReporting'
 import MonthlyPlan from './pages/MonthlyPlan'
+import Portal from './pages/Portal'
 
-const BUILT = new Set(['/', '/settings', '/org', '/personnel', '/targets', '/calendar', '/uploads', '/data-quality', '/reports/visits', '/reports/sales', '/reports/coaching', '/list-strategy', '/360', '/daily-reporting', '/monthly-plan', '/list-cleaning'])
+const BUILT = new Set(['/', '/settings', '/org', '/personnel', '/targets', '/calendar', '/uploads', '/data-quality', '/reports/visits', '/reports/sales', '/reports/coaching', '/list-strategy', '/360', '/daily-reporting', '/monthly-plan', '/list-cleaning', '/portal'])
 
 /** /reports and /reports?tab=... (old links) -> the section that owns the tab. */
 function LegacyReports() {
@@ -86,18 +87,7 @@ function Guarded() {
       </FullScreenCard>
     )
   }
-  if (role !== 'admin') {
-    return (
-      <FullScreenCard>
-        <EmptyState
-          icon={Clock}
-          title="Portal coming soon"
-          description={`The ${role === 'dm' ? 'District Manager' : 'Rep'} portal is not available yet.`}
-          action={<LogoutButton />}
-        />
-      </FullScreenCard>
-    )
-  }
+  if (role !== 'admin') return <Navigate to="/portal" replace />
   return (
     <MonthProvider>
       <DateRangeProvider>
@@ -124,6 +114,7 @@ export default function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/portal" element={<Portal />} />
           <Route element={<Guarded />}>
             <Route index element={<Dashboard />} />
             {ALL_NAV.filter((n) => !BUILT.has(n.to)).map((n) => (
