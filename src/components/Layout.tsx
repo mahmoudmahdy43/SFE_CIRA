@@ -39,7 +39,7 @@ export default function Layout() {
       <div className="contents print:hidden"><Sidebar collapsed={collapsed} onToggle={toggle} /></div>
       <Dialog open={drawerOpen} onOpenChange={setDrawerOpen}>
         <DialogContent title="Navigation" side="left">
-          <div className="flex h-full flex-col">
+          <div className="sidebar-scope flex h-full flex-col bg-sidebar">
             <Brand />
             <SidebarNav onNavigate={() => setDrawerOpen(false)} />
             <div className="border-t p-2">
@@ -51,7 +51,7 @@ export default function Layout() {
       </Dialog>
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="contents print:hidden"><Topbar onOpenPalette={() => setPaletteOpen(true)} onOpenMenu={() => setDrawerOpen(true)} /></div>
-        <main className="flex-1 p-4 md:p-6">
+        <main className="flex-1 p-4 md:p-7">
           <div key={pathname} className="mx-auto max-w-[1600px] animate-fade-in">
             <ErrorBoundary resetKey={pathname}><Outlet /></ErrorBoundary>
           </div>

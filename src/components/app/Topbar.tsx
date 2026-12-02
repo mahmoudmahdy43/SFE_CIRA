@@ -29,7 +29,7 @@ function SyncDot() {
         <span
           className={cn(
             'h-2 w-2 rounded-full',
-            state === 'ok' && 'bg-success',
+            state === 'ok' && 'animate-glow-pulse bg-success shadow-[0_0_10px_hsl(var(--success))]',
             state === 'error' && 'bg-danger',
             state === 'checking' && 'animate-pulse bg-muted-foreground',
           )}
@@ -42,7 +42,7 @@ function SyncDot() {
 export function Topbar({ onOpenPalette, onOpenMenu }: { onOpenPalette: () => void; onOpenMenu: () => void }) {
   const { pathname } = useLocation()
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/85 px-4 backdrop-blur md:px-6">
+    <header className="glass sticky top-0 z-30 flex h-14 items-center gap-3 border-b px-4 md:px-7">
       <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open navigation" onClick={onOpenMenu}>
         <Menu className="h-5 w-5" />
       </Button>
@@ -55,7 +55,7 @@ export function Topbar({ onOpenPalette, onOpenMenu }: { onOpenPalette: () => voi
         <button
           onClick={onOpenPalette}
           aria-label="Open command palette"
-          className="hidden h-9 w-56 items-center gap-2 rounded-control border bg-card px-3 text-sm text-muted-foreground hover:bg-muted lg:flex"
+          className="hidden h-9 w-64 items-center gap-2 rounded-full border bg-card px-3.5 text-sm text-muted-foreground shadow-card transition-all hover:border-primary/40 hover:shadow-pop lg:flex"
         >
           <Search className="h-4 w-4" aria-hidden />
           <span className="flex-1 text-left">Search…</span>

@@ -3,7 +3,9 @@ import {
   CalendarDays,
   CalendarRange,
   ClipboardCheck,
-  FileBarChart,
+  Footprints,
+  GraduationCap,
+  HandCoins,
   LayoutDashboard,
   PieChart,
   ScanSearch,
@@ -16,11 +18,14 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
+export type Section = 'visits' | 'sales' | 'coaching'
 export interface NavItem {
   to: string
   label: string
   description: string
   icon: LucideIcon
+  /** report section: gives the item and its page the section's own accent colour */
+  section?: Section
 }
 export interface NavGroup {
   label: string
@@ -32,10 +37,17 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Analytics',
     items: [
       { to: '/', label: 'Dashboard', description: 'Company overview and system status.', icon: LayoutDashboard },
-      { to: '/reports', label: 'Reports', description: 'Coverage and call-rate reports per rep.', icon: FileBarChart },
       { to: '/daily-reporting', label: 'Daily Reporting', description: 'Daily rep performance per line from the CRM Daily Report files.', icon: ClipboardCheck },
       { to: '/monthly-plan', label: 'Monthly Plan', description: 'PM visit plan per rep and month: one compact area a day.', icon: CalendarRange },
       { to: '/360', label: '360° View', description: 'Full profile of a rep, manager or box.', icon: ScanSearch },
+    ],
+  },
+  {
+    label: 'Reports',
+    items: [
+      { to: '/reports/visits', label: 'Visits Reports', description: 'Performance, call rate, KPI, coverage, leaves, managers and joint days.', icon: Footprints, section: 'visits' },
+      { to: '/reports/sales', label: 'Sales Reports', description: 'Sales vs target by line, territory and employee; speciality ROI.', icon: HandCoins, section: 'sales' },
+      { to: '/reports/coaching', label: 'Coaching Reports', description: 'Coaching scores per rep and Field Trainer vs Manager.', icon: GraduationCap, section: 'coaching' },
     ],
   },
   {

@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Clock, LogOut, ShieldAlert } from 'lucide-react'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { MonthProvider } from './context/MonthContext'
@@ -21,13 +21,20 @@ import Calendar from './pages/Calendar'
 import Uploads from './pages/Uploads'
 import DataQuality from './pages/DataQuality'
 import Reports from './pages/Reports'
+import { legacyReportsTarget } from './features/reports/sections'
 import ListStrategy from './pages/ListStrategy'
 import ListCleaning from './pages/ListCleaning'
 import Profile from './pages/Profile'
 import DailyReporting from './pages/DailyReporting'
 import MonthlyPlan from './pages/MonthlyPlan'
 
-const BUILT = new Set(['/', '/settings', '/org', '/personnel', '/targets', '/calendar', '/uploads', '/data-quality', '/reports', '/list-strategy', '/360', '/daily-reporting', '/monthly-plan', '/list-cleaning'])
+const BUILT = new Set(['/', '/settings', '/org', '/personnel', '/targets', '/calendar', '/uploads', '/data-quality', '/reports/visits', '/reports/sales', '/reports/coaching', '/list-strategy', '/360', '/daily-reporting', '/monthly-plan', '/list-cleaning'])
+
+/** /reports and /reports?tab=... (old links) -> the section that owns the tab. */
+function LegacyReports() {
+  const { search } = useLocation()
+  return <Navigate to={legacyReportsTarget(search)} replace />
+}
 
 const Design = lazy(() => import('./pages/Design'))
 
@@ -129,7 +136,10 @@ export default function App() {
             <Route path="calendar" element={<Calendar />} />
             <Route path="uploads" element={<Uploads />} />
             <Route path="data-quality" element={<DataQuality />} />
-            <Route path="reports" element={<Reports />} />
+            <Route path="reports" element={<LegacyReports />} />
+            <Route path="reports/visits" element={<Reports key="visits" section="visits" />} />
+            <Route path="reports/sales" element={<Reports key="sales" section="sales" />} />
+            <Route path="reports/coaching" element={<Reports key="coaching" section="coaching" />} />
             <Route path="list-strategy" element={<ListStrategy />} />
             <Route path="list-cleaning" element={<ListCleaning />} />
             <Route path="360" element={<Profile />} />

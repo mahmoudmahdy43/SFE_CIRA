@@ -31,7 +31,7 @@ export default function SuspiciousBanner({ months }: { months: string[] }) {
           <><b>{state.high}</b> High and <b>{state.medium}</b> Medium suspicious case{state.high + state.medium === 1 ? '' : 's'} in {monthLabel(month)}.</>
         )}
       </div>
-      <Link to={`/reports?tab=suspicious&month=${month}`} className="ml-auto rounded-control border border-amber-400 bg-card px-3 py-1.5 text-sm font-medium hover:bg-muted">View suspicious cases for {monthLabel(month)}</Link>
+      <Link to={`/reports/visits?tab=suspicious&month=${month}`} className="ml-auto rounded-control border border-amber-400 bg-card px-3 py-1.5 text-sm font-medium hover:bg-muted">View suspicious cases for {monthLabel(month)}</Link>
     </Card>
   )
 }

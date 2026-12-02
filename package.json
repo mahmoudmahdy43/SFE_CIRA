@@ -16,6 +16,7 @@
     "test:vacancies": "node scripts/vacantManagers.test.mjs",
     "test:visits-raw": "node scripts/rawVisits.test.mjs",
     "test:sales-pull": "node scripts/salesPull.test.mjs",
+    "test:report-sections": "node scripts/reportSections.test.mjs",
     "test:profile": "node scripts/profile360.test.mjs",
     "test:leaves-raw": "node scripts/rawLeaves.test.mjs",
     "test:activities-raw": "node scripts/rawActivities.test.mjs",
@@ -35,6 +36,7 @@
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@fontsource-variable/manrope": "^5.3.0",
     "@fontsource/ibm-plex-sans": "^5.3.0",
     "@radix-ui/react-dialog": "^1.2.0",
     "@radix-ui/react-dropdown-menu": "^2.1.25",

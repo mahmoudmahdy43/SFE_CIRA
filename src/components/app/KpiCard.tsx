@@ -77,7 +77,7 @@ export function KpiCard({
   const DeltaIcon = delta == null || delta === 0 ? Minus : delta > 0 ? ArrowUpRight : ArrowDownRight
   const deltaTone = delta == null || delta === 0 ? 'text-muted-foreground' : delta > 0 ? 'text-success' : 'text-danger'
   return (
-    <Card className={cn('relative overflow-hidden p-4 pl-5', tone === 'neutral' && 'before:bg-transparent', 'before:absolute before:inset-y-0 before:left-0 before:w-1', tone === 'success' && 'before:bg-success', tone === 'warning' && 'before:bg-warning', tone === 'danger' && 'before:bg-danger')}>
+    <Card className={cn('card-lift relative overflow-hidden p-4 pl-5', tone === 'neutral' && 'before:bg-transparent', 'before:absolute before:inset-y-0 before:left-0 before:w-1', tone === 'success' && 'before:bg-success', tone === 'warning' && 'before:bg-warning', tone === 'danger' && 'before:bg-danger')}>
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
           {label}

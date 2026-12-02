@@ -105,13 +105,13 @@ export function DialogContent({
 /* ---------- Tabs ---------- */
 export const Tabs = TabsPrimitive.Root
 export function TabsList({ className, ...props }: ComponentPropsWithoutRef<typeof TabsPrimitive.List>) {
-  return <TabsPrimitive.List className={cn('inline-flex gap-1 rounded-control bg-muted p-1', className)} {...props} />
+  return <TabsPrimitive.List className={cn('flex max-w-full flex-wrap gap-1 rounded-2xl border bg-card/80 p-1.5 shadow-card backdrop-blur', className)} {...props} />
 }
 export function TabsTrigger({ className, ...props }: ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>) {
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        'rounded-md px-3 py-1 text-sm font-medium text-muted-foreground transition-colors data-[state=active]:bg-card data-[state=active]:text-foreground',
+        'relative rounded-xl px-3.5 py-1.5 text-[13px] font-semibold text-muted-foreground transition-all duration-200 hover:bg-muted hover:text-foreground data-[state=active]:text-white data-[state=active]:shadow-glow data-[state=active]:[background-image:linear-gradient(120deg,hsl(var(--sec,var(--sec-default))),hsl(var(--sec,var(--sec-default))/.72))]',
         className,
       )}
       {...props}
