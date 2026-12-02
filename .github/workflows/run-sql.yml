@@ -1,0 +1,19 @@
+name: Run SQL
+on:
+  workflow_dispatch:
+    inputs:
+      file:
+        description: 'Path of the .sql file in the repo (e.g. supabase/adhoc/probe.sql)'
+        required: true
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SQL_FILE: ${{ inputs.file }}
+        run: |
+          test -f "$SQL_FILE"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -P pager=off -f "$SQL_FILE"
