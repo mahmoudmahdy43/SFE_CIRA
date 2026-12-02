@@ -32,7 +32,7 @@ select 'resubmit_without_edit='||(select count(*) from portal_requests where sta
 select 'id1b='||portal_save_item(jsonb_build_object('id',(select id from portal_requests_list('edit_requested') limit 1),'kind','add','account_type','Clinics','doctor_name','سامي محمود','address','12 El Nasr street, Nasr City, Cairo','phone','01012345678','territory',(portal_me()->'territories'->0->>'name'),'brick',(portal_me()->'territories'->0->'bricks'->>0),'speciality','Derma','class','B'));
 select 'submit2='||portal_submit_batch();
 select set_config('request.jwt.claims', json_build_object('sub',(select mgr_u from ctx),'role','authenticated')::text, true);
-select 'approve_all='||portal_manager_approve_rep((select rep_id from portal_requests limit 1));
+select 'approve_all='||portal_manager_approve_rep((select rep_id from portal_requests_list('under_manager') limit 1));
 select set_config('request.jwt.claims', json_build_object('sub',(select adm_u from ctx),'role','authenticated')::text, true);
 select 'sfe_sees='||count(*) from portal_requests_list('under_sfe');
 select 'progress='||portal_sfe_decide((select array_agg(id) from portal_requests_list('under_sfe')),'progress',null);

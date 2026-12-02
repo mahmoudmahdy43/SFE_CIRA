@@ -422,13 +422,13 @@ language plpgsql stable security definer set search_path = public as $$
 begin
   if not is_admin() then raise exception 'admin only'; end if;
   return query
-  select q.id, q.kind, l.name, (select crm_id from portal_ref where kind='line' and name = l.name), r.code, r.name,
-         q.account_type, (select crm_id from portal_ref where kind='account_type' and name = regexp_replace(q.account_type,'s$','')),
+  select q.id, q.kind, l.name, (select pr.crm_id from portal_ref pr where pr.kind='line' and pr.name = l.name), r.code, r.name,
+         q.account_type, (select pr.crm_id from portal_ref pr where pr.kind='account_type' and pr.name = regexp_replace(q.account_type,'s$','')),
          q.doctor_name, q.account_name, q.department, q.address, q.phone, q.territory,
          (select g.crm_territory_id from portal_geo g where g.line_id = q.line_id and g.territory_name = q.territory limit 1),
          q.brick,
          (select g.crm_brick_id from portal_geo g where g.line_id = q.line_id and g.territory_name = q.territory and g.brick_name = q.brick limit 1),
-         q.speciality, (select crm_id from portal_ref where kind='speciality' and name = q.speciality),
+         q.speciality, (select pr.crm_id from portal_ref pr where pr.kind='speciality' and pr.name = q.speciality),
          q.class, q.notes, q.doctor_id, d.account_id, d.doctor_ext_id, d.doctor_name, q.changes, q.reason
   from portal_requests q join reps r on r.id = q.rep_id left join lines l on l.id = q.line_id left join doctors d on d.id = q.doctor_id
   where q.id = any(p_ids) order by q.id;
