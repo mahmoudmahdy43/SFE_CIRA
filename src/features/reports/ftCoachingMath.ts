@@ -129,16 +129,26 @@ export function buildPackSheets(p: Pack): GridSheet[] {
     ? { v: NO_EVAL, f, s: st(null, P.grey, { italic: true, border: true }) }
     : { v: n, f, z: '0.00', s: st(scoreFill(n), P.navy, { bold: true, border: true }) }
   const names = sheetNames(rows.map((r) => r.rep.rep_name), ['Summary', 'Skills', 'About', 'Data'])
-  const band = (n: number, title: string, subtitle: string): { cells: GridSheetCell[][]; merges: NonNullable<GridSheet['merges']>; heights: (number | undefined)[] } => {
+  const band = (n: number, title: string, subtitle: string, back = false): { cells: GridSheetCell[][]; merges: NonNullable<GridSheet['merges']>; heights: (number | undefined)[] } => {
     const blank = (): GridSheetCell[] => Array.from({ length: n }, () => ({ v: null }))
     const row = (v: string, s: Style): GridSheetCell[] => { const r = blank(); r[0] = { v, s }; for (let c = 1; c < n; c++) r[c] = { v: null, s }; return r }
+    const merges: NonNullable<GridSheet['merges']> = [0, 1].map((r) => ({ s: { r, c: 0 }, e: { r, c: n - 1 } }))
+    // every sheet but the Summary starts with a button back to it (the spacer row under the title)
+    let spacer = blank()
+    if (back) {
+      const bs = { ...st(P.sub, P.green, { bold: true, h: 'left' }), font: { name: 'Calibri', sz: 11, bold: true, underline: true, color: { rgb: rgb(P.green) } } }
+      spacer = blank(); spacer[0] = { v: BACK_LABEL, s: bs, link: "#'Summary'!A1" }
+      for (let c = 1; c < Math.min(3, n); c++) spacer[c] = { v: null, s: bs }
+      merges.push({ s: { r: 2, c: 0 }, e: { r: 2, c: Math.min(3, n) - 1 } })
+    }
     return {
-      cells: [row(title, st(P.navy, P.white, { bold: true, sz: 16 })), row(subtitle, st(P.green, P.white, { bold: true })), blank()],
-      merges: [0, 1].map((r) => ({ s: { r, c: 0 }, e: { r, c: n - 1 } })), heights: [30, 20, 6],
+      cells: [row(title, st(P.navy, P.white, { bold: true, sz: 16 })), row(subtitle, st(P.green, P.white, { bold: true })), spacer],
+      merges, heights: [30, 20, back ? 22 : 6],
     }
   }
   const head = (labels: string[]): GridSheetCell[] => labels.map((l) => ({ v: l, s: st(P.slate, P.white, { bold: true, wrap: true }) }))
   const TITLE = 'COACHING — FIELD TRAINER vs MANAGER'
+  const BACK_LABEL = '← Back to Summary (first page)'
   const sheets: GridSheet[] = []
 
   // Summary
@@ -174,7 +184,7 @@ export function buildPackSheets(p: Pack): GridSheet[] {
   // Skills (company)
   {
     const n = 5
-    const b = band(n, TITLE, `COMPANY AVERAGE PER SKILL   |   ${per.toUpperCase()}`)
+    const b = band(n, TITLE, `COMPANY AVERAGE PER SKILL   |   ${per.toUpperCase()}`, true)
     b.cells.push(head(['Code', 'Skill', 'Manager avg', 'Field Trainer avg', 'Gap (FT − Mgr)'])); b.heights.push(34)
     skillAverages({ ...p, reps: rows.map((r) => r.rep) }).forEach((s, i) => {
       const rr = b.cells.length + 1; const bg = i % 2 === 1 ? P.zebra : null
@@ -190,7 +200,7 @@ export function buildPackSheets(p: Pack): GridSheet[] {
   // About
   {
     const n = 2
-    const b = band(n, TITLE, 'HOW TO READ THIS FILE')
+    const b = band(n, TITLE, 'HOW TO READ THIS FILE', true)
     const lines: [string, string][] = [
       ['Period', per],
       ['Scale', 'Each skill is scored 1 to 5 in the CRM coaching form (15 skills).'],
@@ -211,7 +221,7 @@ export function buildPackSheets(p: Pack): GridSheet[] {
   {
     const heads = ['Rep key', 'Rep', 'Line', 'Box', 'Manager', 'Month', 'Date', 'Evaluator', 'Role', 'Skill code', 'Skill', 'Score']
     const hs = st(P.slate, P.white, { bold: true, wrap: true })
-    const cells: GridSheetCell[][] = [heads.map((h) => ({ v: h, s: hs }))]
+    const cells: GridSheetCell[][] = [[...heads.map((h) => ({ v: h, s: hs })), { v: null }, { v: BACK_LABEL, s: { ...st(P.sub, P.green, { bold: true, h: 'left' }), font: { name: 'Calibri', sz: 11, bold: true, underline: true, color: { rgb: rgb(P.green) } } }, link: "#'Summary'!A1" }]]
     for (const d of data) {
       const t = st(null, P.navy, { h: 'left' })
       const ser = serial(d.date)
@@ -221,13 +231,13 @@ export function buildPackSheets(p: Pack): GridSheet[] {
         { v: d.evaluator, s: t }, { v: d.role, s: t }, { v: d.skill_code, s: t }, { v: d.skill, s: t }, { v: d.score, s: st(null, P.navy) },
       ])
     }
-    sheets.push({ name: 'Data', cells, widths: [14, 26, 10, 24, 24, 9, 12, 20, 14, 10, 40, 8], freeze: { rows: 1, cols: 0 }, autofilter: { row: 0, fromCol: 0, toCol: heads.length - 1, lastRow: data.length }, tabColor: rgb(P.grey) })
+    sheets.push({ name: 'Data', cells, widths: [14, 26, 10, 24, 24, 9, 12, 20, 14, 10, 40, 8, 3, 32], freeze: { rows: 1, cols: 0 }, autofilter: { row: 0, fromCol: 0, toCol: heads.length - 1, lastRow: data.length }, tabColor: rgb(P.grey) })
   }
 
   // one sheet per rep
   rows.forEach((r, i) => {
     const n = 5
-    const b = band(n, TITLE, `${r.rep.rep_name.toUpperCase()}   |   ${per.toUpperCase()}`)
+    const b = band(n, TITLE, `${r.rep.rep_name.toUpperCase()}   |   ${per.toUpperCase()}`, true)
     const lab = st(P.sub, P.navy, { bold: true, h: 'left' }); const v = st(null, P.navy, { h: 'left' })
     const info = (a: string, av: string, c: string, cv: string) => { b.cells.push([{ v: a, s: lab }, { v: av, s: v }, { v: c, s: lab }, { v: cv, s: v }, { v: null, s: v }]); b.heights.push(18) }
     info('Rep', r.rep.rep_name, 'Line', r.rep.line ?? '')

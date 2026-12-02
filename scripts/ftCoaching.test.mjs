@@ -41,3 +41,13 @@ test('workbook: Summary, Skills, About, Data, then one sheet per rep with coachi
   assert.ok(rep.cells.flat().some((c) => c.v === m.NO_EVAL) === false)
   assert.ok(s[5].cells.flat().some((c) => c.v === m.NO_EVAL))        // R2 has no Field Trainer
 })
+
+test('every sheet except Summary has a button back to the Summary near the top', () => {
+  const sheets = m.buildPackSheets(pack)
+  assert.ok(sheets.length >= 5)
+  for (const sh of sheets) {
+    const links = sh.cells.slice(0, 3).flat().filter((c) => c.link === "#'Summary'!A1")
+    if (sh.name === 'Summary') assert.equal(links.length, 0)
+    else { assert.equal(links.length, 1, sh.name); assert.match(links[0].v, /Back to Summary/) }
+  }
+})
