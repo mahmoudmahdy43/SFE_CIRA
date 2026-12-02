@@ -8,7 +8,7 @@ interface PullResult { i: number; ok: boolean; html?: string; bytes?: number; se
 interface PullReply { results: PullResult[]; next: number | null }
 
 export interface PullProgress { done: number; total: number; label: string }
-export interface PullOutcome { files: File[]; failed: { label: string; error: string }[]; /** people found outside the default team list (resigned / inactive), per line */ inactive?: Record<number, number> }
+export interface PullOutcome { files: File[]; failed: { label: string; error: string }[]; /** people found outside the default team list (resigned / inactive), per line */ inactive?: Record<number, number>; /** size of each status list of the CRM employee drop-down, per line (diagnostics) */ listSizes?: Record<number, string> }
 
 /** One call to the crm-pull Edge Function; the function's own error text is shown instead of the generic one. */
 export async function invokeCrm<T>(body: Record<string, unknown>): Promise<T> {
@@ -30,6 +30,7 @@ const callPull = (jobs: CrmJob[], start: number) => invokeCrm<PullReply>({ jobs,
 export async function pullFromCrm(lines: number[], from: string, to: string, withGps: boolean, onProgress: (p: PullProgress) => void, signal?: AbortSignal, gpsOnly = false, withInactive = false): Promise<PullOutcome> {
   const plan = buildJobs(lines, from, to, withGps, gpsOnly)
   const inactive: Record<number, number> = {}
+  const listSizes: Record<number, string> = {}
   if (withInactive) {
     const extra: Record<number, number[]> = {}
     for (const l of CRM_LINES) {
@@ -37,6 +38,7 @@ export async function pullFromCrm(lines: number[], from: string, to: string, wit
       onProgress({ done: 0, total: plan.length, label: `Employee list CIRA ${l.line}` })
       const r = await invokeCrm<{ lists: Record<string, { id: number }[]> }>({ employees: { team: l.team } })
       extra[l.team] = inactiveIds(r.lists)
+      listSizes[l.line] = Object.entries(r.lists).map(([k, v]) => `${k}:${v.length}`).join(' ')
       inactive[l.line] = extra[l.team].length
     }
     plan.push(...buildInactiveJobs(lines, from, to, withGps, extra, gpsOnly))
@@ -66,5 +68,5 @@ export async function pullFromCrm(lines: number[], from: string, to: string, wit
     }
   }
   onProgress({ done: plan.length, total: plan.length, label: '' })
-  return { files, failed, inactive: withInactive ? inactive : undefined }
+  return { files, failed, inactive: withInactive ? inactive : undefined, listSizes: withInactive ? listSizes : undefined }
 }

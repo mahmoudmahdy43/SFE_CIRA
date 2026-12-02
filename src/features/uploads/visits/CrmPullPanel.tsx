@@ -50,6 +50,7 @@ export default function CrmPullPanel({ onFiles }: { onFiles: (files: File[]) => 
       if (out.inactive) {
         const n = Object.values(out.inactive).reduce((a, b) => a + b, 0)
         setNote(n === 0 ? 'No resigned / inactive employees were found in the CRM employee list, so only the team reports were pulled. If visits of resigned reps are still missing, tell me.' : `Also pulled ${n} resigned / inactive employee(s) one by one (${Object.entries(out.inactive).map(([l, c]) => `CIRA ${l}: ${c}`).join(', ')}).`)
+        setNote((x) => `${x ?? ''} Employee lists by status → ${Object.entries(out.listSizes ?? {}).map(([l, v]) => `CIRA ${l} [${v}]`).join('; ')}.`)
       }
       if (out.files.length === 0) setError('The CRM returned nothing. Check the credentials secret and the dates.')
       else onFiles(out.files)
