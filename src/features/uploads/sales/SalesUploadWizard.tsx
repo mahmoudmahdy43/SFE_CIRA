@@ -1,3 +1,4 @@
+import CrmSalesPanel from './CrmSalesPanel'
 import { useRef, useState } from 'react'
 import { AlertTriangle, ArrowLeft, CheckCircle2, FileUp, Loader2, Undo2, XCircle } from 'lucide-react'
 import { Button } from '../../../components/ui/button'
@@ -154,6 +155,7 @@ export default function SalesUploadWizard({ onExit }: { onExit: () => void }) {
             <span className="text-xs text-muted-foreground">Select all files of one or more months at once. Month and line are read from the file content. Read in your browser; only parsed rows are sent.</span>
             <input ref={inputRef} id="sales-files" type="file" multiple className="sr-only" onChange={(e) => void onFiles(e.target.files)} />
           </label>
+          <CrmSalesPanel onFiles={(f) => void onFiles(f)} />
         </Card>
       )}
 

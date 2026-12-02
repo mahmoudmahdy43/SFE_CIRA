@@ -15,6 +15,7 @@
     "test:list-cleaning": "node scripts/listCleaning.test.mjs",
     "test:vacancies": "node scripts/vacantManagers.test.mjs",
     "test:visits-raw": "node scripts/rawVisits.test.mjs",
+    "test:sales-pull": "node scripts/salesPull.test.mjs",
     "test:profile": "node scripts/profile360.test.mjs",
     "test:leaves-raw": "node scripts/rawLeaves.test.mjs",
     "test:activities-raw": "node scripts/rawActivities.test.mjs",

@@ -3,7 +3,8 @@
 // reports one at a time (PHP locks the session), logs out, and returns the HTML. The browser parses it with the same code
 // as a manual upload. Nothing is written to the CRM; nothing is stored here; credentials never leave this function.
 //
-// Request  (POST, JSON): { jobs: [{ kind: 'visits' | 'gps' | 'leaves', team: 1 | 3 | 4, from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' }], start?: 0 }
+// Request  (POST, JSON): { jobs: [{ kind: 'visits' | 'gps' | 'leaves' | 'sales', team: 1 | 3 | 4, from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' }], start?: 0 }
+//   ('sales' = the Sales Analysis report of the month of `from`: every product, Units + Values, by Territory)
 //   or { coaching: { team, month: 'YYYY-MM', emps?: number[] }, start?: 0 }: without `emps` it answers { emps: [{id,name}] } (the team's
 //   employee list); with `emps` it answers { coaching: [{ emp, ok, html?, error? }], next } (Performance Summary report, one per employee).
 // Response (JSON): { results: [{ i, ok, html?, bytes?, seconds?, error? }], next: number | null }  (next = index to resume at)
@@ -29,12 +30,12 @@ const TEAMS = new Set([1, 3, 4])
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-interface Job { kind: 'visits' | 'gps' | 'leaves'; team: number; from: string; to: string; /** one employee (CRM id) instead of the whole team: reaches resigned / inactive employees, whom the team report leaves out */ emp?: number }
+interface Job { kind: 'visits' | 'gps' | 'leaves' | 'sales'; team: number; from: string; to: string; /** one employee (CRM id) instead of the whole team: reaches resigned / inactive employees, whom the team report leaves out */ emp?: number }
 interface CoachingReq { team: number; month: string; emps?: number[] }
 
 /** Only these report pages can be read; anything else is refused before a request is made. */
-const PATH: Record<Job['kind'], string> = { visits: 'report_ter_visits.php', gps: 'report_ter_visits_gps.php', leaves: 'report_vacations.php' }
-const SEARCH: Record<Job['kind'], string> = { visits: 'report_ter_visits_search.php', gps: 'report_ter_visits_gps_search.php', leaves: 'report_vacations_search.php' }
+const PATH: Record<Job['kind'], string> = { visits: 'report_ter_visits.php', gps: 'report_ter_visits_gps.php', leaves: 'report_vacations.php', sales: 'report_sales_analysis.php' }
+const SEARCH: Record<Job['kind'], string> = { visits: 'report_ter_visits_search.php', gps: 'report_ter_visits_gps_search.php', leaves: 'report_vacations_search.php', sales: 'report_sales_analysis_search.php' }
 
 function reportParams(j: Job, emp: string): URLSearchParams {
   const p = new URLSearchParams()
@@ -93,11 +94,35 @@ class Crm {
     if (check.status >= 400 || Crm.isLogin(html)) throw new Error('CRM login was not accepted (wrong credentials/account type, or this server is blocked)')
   }
 
+  /** The Sales Analysis form's own drop-down for a team and year: the Country division and every product box (the CRM fills them in with the same call). */
+  async salesFilters(team: number, year: string): Promise<{ div: string; products: string[] }> {
+    const url = new URL('show_data.php', this.base)
+    url.search = new URLSearchParams({ page: 'salesanfilters', p1: '', p2: 'salesanfilters', p3: String(team), p4: '', p5: '', p6: year }).toString()
+    const res = await this.paced(() => fetch(url, { redirect: 'manual', headers: this.headers(new URL('report_sales_analysis_search.php', this.base).href), signal: AbortSignal.timeout(60_000) }))
+    this.takeCookie(res)
+    const text = await res.text()
+    if (res.status >= 400) throw new Error(`CRM sales filters returned HTTP ${res.status}`)
+    if (Crm.isLogin(text)) throw new Error('CRM session was lost (login form returned)')
+    const div = /<option\s+value\s*=\s*['"]?(\d+)['"]?[^>]*>\s*Country\s*-&gt;|<option\s+value\s*=\s*['"]?(\d+)['"]?[^>]*>\s*Country\s*->/i.exec(text)
+    const divId = div ? (div[1] ?? div[2]) : null
+    const products = [...text.matchAll(/name\s*=\s*['"]?product_(\d+)['"]?/gi)].map((m) => m[1])
+    if (!divId || products.length === 0) throw new Error('CRM sales filters did not list the division / products')
+    return { div: divId, products }
+  }
+
   /** GET one allow-listed report. The search page is opened first so the Referer is what a real form submit sends. */
   async report(j: Job, emp: string): Promise<string> {
     const search = new URL(SEARCH[j.kind], this.base)
     const url = new URL(PATH[j.kind], this.base)
-    url.search = reportParams(j, emp).toString()
+    if (j.kind === 'sales') {
+      // one month, Units + Values, every product, by Territory: what the form sends when all boxes are ticked and one month is picked
+      const year = j.from.slice(0, 4); const m = Number(j.from.slice(5, 7)) - 1
+      const f = await this.salesFilters(j.team, year)
+      const p = new URLSearchParams({ team: String(j.team), qyear: year, div: f.div })
+      for (const id of f.products) p.set(`product_${id}`, id)
+      p.set(`month_${m}`, String(m)); p.set('factor_u', '1'); p.set('factor_v', '1'); p.set('grouplevel', '4')
+      url.search = p.toString()
+    } else url.search = reportParams(j, emp).toString()
     const res = await this.paced(() => fetch(url, { redirect: 'manual', headers: this.headers(search.href), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }))
     this.takeCookie(res)
     const text = await res.text()
