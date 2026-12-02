@@ -99,10 +99,14 @@
     --border: var(--sidebar-border); --card: var(--sidebar-2); --accent: var(--sidebar-hover);
     color: hsl(var(--sidebar-fg));
   }
-  .sec-visits { --sec: var(--sec-visits); } .sec-sales { --sec: var(--sec-sales); } .sec-coaching { --sec: var(--sec-coaching); }
 }
 
 @keyframes fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* report sections (class names are built at run time, so they live outside the purged utilities layer) */
+.sec-visits { --sec: var(--sec-visits); }
+.sec-sales { --sec: var(--sec-sales); }
+.sec-coaching { --sec: var(--sec-coaching); }
 
 .skeleton { @apply relative overflow-hidden rounded-control bg-muted; }
 .skeleton::after {
