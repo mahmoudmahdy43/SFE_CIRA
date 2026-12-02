@@ -232,7 +232,7 @@ begin
     else
       update portal_requests set account_type = v_at, doctor_name = v_name, account_name = v_acc, department = v_dept, address = v_addr,
         phone = v_phone, territory = v_terr, brick = v_brick, speciality = v_spec, class = v_class,
-        notes = nullif(btrim(coalesce(p->>'notes','')),''), updated_at = now() where id = v_id;
+        notes = nullif(btrim(coalesce(p->>'notes','')),''), updated_at = clock_timestamp() where id = v_id;
     end if;
   elsif v_kind = 'deactivate' then
     if not exists (select 1 from list_snapshot s where s.doctor_id = v_doc and s.rep_id = v_rep and s.month = (select max(month) from list_snapshot)) then
@@ -246,7 +246,7 @@ begin
       values ('deactivate','draft', v_rep, v_line, v_box, v_doc, v_cur, nullif(btrim(coalesce(p->>'notes','')),'')) returning id into v_id;
       perform portal_log(v_id, null, 'draft', null);
     else
-      update portal_requests set doctor_id = v_doc, reason = v_cur, notes = nullif(btrim(coalesce(p->>'notes','')),''), updated_at = now() where id = v_id;
+      update portal_requests set doctor_id = v_doc, reason = v_cur, notes = nullif(btrim(coalesce(p->>'notes','')),''), updated_at = clock_timestamp() where id = v_id;
     end if;
   elsif v_kind = 'edit' then
     if not exists (select 1 from list_snapshot s where s.doctor_id = v_doc and s.rep_id = v_rep and s.month = (select max(month) from list_snapshot)) then
@@ -285,7 +285,7 @@ begin
       values ('edit','draft', v_rep, v_line, v_box, v_doc, v_ch, nullif(btrim(coalesce(p->>'notes','')),'')) returning id into v_id;
       perform portal_log(v_id, null, 'draft', null);
     else
-      update portal_requests set doctor_id = v_doc, changes = v_ch, notes = nullif(btrim(coalesce(p->>'notes','')),''), updated_at = now() where id = v_id;
+      update portal_requests set doctor_id = v_doc, changes = v_ch, notes = nullif(btrim(coalesce(p->>'notes','')),''), updated_at = clock_timestamp() where id = v_id;
     end if;
   else
     raise exception 'Unknown request kind';
