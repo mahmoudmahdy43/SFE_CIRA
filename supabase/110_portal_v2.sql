@@ -413,6 +413,7 @@ begin
 end $$;
 
 -- export (SFE): any approved item
+drop function if exists portal_export_rows(bigint[]);
 create or replace function portal_export_rows(p_ids bigint[]) returns table(
   id bigint, kind text, line text, crm_line_id int, rep_code text, rep_name text, account_type text, crm_account_type_id int,
   doctor_name text, account_name text, department text, address text, phone text, territory text, crm_territory_id int, brick text, crm_brick_id int,
