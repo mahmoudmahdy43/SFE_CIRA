@@ -98,6 +98,13 @@ t('pharmacy layout: 16 cells, crm id from the link, products without samples, no
   assert.equal(r.notes, null); assert.equal(r.visit_root, null); assert.equal(r.source, null)
   assert.equal(f.double, 1); assert.equal(f.single, 1)
 })
+t('the last row of a section is read right even when the page markup after it holds <td>s (Delete / print buttons)', () => {
+  for (const tail of ["<tr><td colspan='17'><input type='submit' value='Delete'></td></tr></table>", "</table><tr><td><td></table>", "</td></tr></table><td><img src='p.png'><td><img src='s.png'>"]) {
+    const f = parseRawVisitsFile('p.xls', pfile(ptr(), ptr({ id: 502 })) + tail, 'Pharmacies Visits')
+    assert.equal(f.rows.length, 2); assert.equal(f.shortRows, 0)
+    assert.equal(f.rows[1].crm_id, 502); assert.equal(f.rows[1].owner, 'Ali Hassan')
+  }
+})
 t('a 16-cell row is skipped without the pharmacy header; clinic files are not pharmacy', () => {
   assert.equal(parseRawVisitsFile('x', file(ptr())).shortRows, 1)
   assert.equal(parseRawVisitsFile('x', file(tr())).pharmacy, false)

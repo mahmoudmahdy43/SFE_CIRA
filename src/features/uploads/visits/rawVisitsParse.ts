@@ -171,7 +171,9 @@ export function parseRawVisitsFile(name: string, text: string, only?: 'Visits' |
   let double = 0
   pieces.forEach((piece, idx) => {
     const rowNo = idx + 1
-    const cells = piece.split('<td').slice(1)
+    // The LAST row of a section is followed by the page's own markup (Delete / print / save buttons, closing tags), which can hold more
+    // <td>s. Cut each row at the first </table> or next <tr> so those never count as cells of the row (they made the row misread or dropped).
+    const cells = piece.split(/<\/table|<tr[\s>]/i)[0].split('<td').slice(1)
     const pharmacyRow = pharmacyLayout && cells.length === PHARMACY_CELLS
     if (cells.length < 17 && !pharmacyRow) { shortRows++; return }
     if (pharmacyRow) {
