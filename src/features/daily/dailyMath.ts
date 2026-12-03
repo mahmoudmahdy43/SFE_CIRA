@@ -8,6 +8,10 @@ export const FOLLOW_UP_BELOW = 6
 
 export type Shift = 'PM' | 'PHARMA'
 export type ReportingStatus = 'Reported Day' | 'Unreported Day' | 'Follow Up Required'
+/** The Pharmacy Line is its own team (pharmacies only, no doctors): shown as a 4th line with rep name + pharmacy visits. */
+export const PHARMACY_LINE = 4
+export const lineName = (line: number): string => (line === PHARMACY_LINE ? 'Pharmacy Line' : `CIRA ${line}`)
+
 export const NOT_IN_SYSTEM = 'Not in system'
 export const UNASSIGNED = 'Unassigned'
 
@@ -30,7 +34,7 @@ const numOf = (v: unknown): number => {
 export interface FileRep { name: string; norm: string; visits: number; vacations: number; office: number; activities: number }
 export interface ParsedFile {
   reps: FileRep[]
-  /** Line from the last "A" row whose Territory Name is exactly CIRA 1 / 2 / 3. */
+  /** Line from the last "A" row whose Territory Name is exactly CIRA 1 / 2 / 3; without one, PHARMACY_LINE for an "... Pharmacy Line" A row. */
   lineFromRows: number | null
   /** Median Daily Visits Target of the T rows with a target above 0 (null when there is none). */
   medianTarget: number | null
@@ -65,12 +69,14 @@ export function parseReportRows(rows: unknown[][], fileName = 'the file'): Parse
   const byNorm = new Map<string, FileRep>()
   const targets: number[] = []
   let lineFromRows: number | null = null
+  let pharmacyLine = false
   for (let i = h + 1; i < rows.length; i++) {
     const r = rows[i] ?? []
     const type = String(r[0] ?? '').trim().toUpperCase()
     if (type === 'A' && iTerr !== undefined) {
       const m = /^CIRA\s*([123])$/i.exec(String(r[iTerr] ?? '').trim())
       if (m) lineFromRows = Number(m[1]) // the last such row wins
+      if (/\bpharmacy\s+line$/i.test(String(r[iTerr] ?? '').trim())) pharmacyLine = true
     }
     if (type !== 'T') continue
     const name = String(r[iEmp] ?? '').replace(/\s+/g, ' ').trim()
@@ -84,7 +90,7 @@ export function parseReportRows(rows: unknown[][], fileName = 'the file'): Parse
       prev.visits += rep.visits; prev.vacations += rep.vacations; prev.office += rep.office; prev.activities += rep.activities
     } else byNorm.set(norm, rep)
   }
-  return { reps: [...byNorm.values()], lineFromRows, medianTarget: median(targets) }
+  return { reps: [...byNorm.values()], lineFromRows: lineFromRows ?? (pharmacyLine ? PHARMACY_LINE : null), medianTarget: median(targets) }
 }
 
 /** "PHARMA" in the name = Pharmacy, "PM" = PM; the line digit sits just before the extension. Null = not recognised. */
@@ -107,6 +113,8 @@ export interface Detected { shift: Shift | null; line: number | null; /** the ty
 
 /** File-name rule first (PM / PHARMA in the name), then the content. The line comes from the content, else from the name. */
 export function detectFile(fileName: string, parsed: ParsedFile): Detected {
+  // the Pharmacy Line has its own daily target (15), so the PM / Pharmacy rules do not apply to it
+  if (parsed.lineFromRows === PHARMACY_LINE) return { shift: 'PHARMA', line: PHARMACY_LINE, needsChoice: false }
   const n = detectFromName(fileName)
   const shift = n.shift ?? shiftFromMedian(parsed.medianTarget)
   return { shift, line: parsed.lineFromRows ?? n.line, needsChoice: shift === null }
@@ -176,6 +184,22 @@ export function buildLineRows(line: number, pm: FileRep[], pharmacy: FileRep[] |
   for (const h of pharmacy ?? []) if (!seen.has(h.norm)) add(h.name, h.norm, undefined, h) // Pharmacy-only rep: no PM row -> PM 0
   return rows.sort((a, b) => a.districtManager.localeCompare(b.districtManager) || a.rep.localeCompare(b.rep))
 }
+
+/* ------------------------------ Pharmacy Line ------------------------------ */
+export interface PharmacyRow { rep: string; norm: string; visits: number }
+
+/** Rep name and pharmacy visits only; a rep present in two files is summed. Sorted by name. */
+export function buildPharmacyRows(reps: FileRep[]): PharmacyRow[] {
+  const by = new Map<string, PharmacyRow>()
+  for (const r of reps) {
+    const prev = by.get(r.norm)
+    if (prev) prev.visits += r.visits
+    else by.set(r.norm, { rep: r.name, norm: r.norm, visits: r.visits })
+  }
+  return [...by.values()].sort((a, b) => a.rep.localeCompare(b.rep))
+}
+
+export const totalVisits = (rows: PharmacyRow[]): number => rows.reduce((a, r) => a + r.visits, 0)
 
 /* ------------------------------ cards ------------------------------ */
 export interface Cards {

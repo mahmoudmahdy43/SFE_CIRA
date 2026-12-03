@@ -8,7 +8,7 @@ import { Card, Input } from '../components/ui/misc'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/overlay'
 import { downloadDailyWorkbook } from '../features/daily/dailyExport'
 import {
-  NOT_IN_SYSTEM, NO_PHARMACY, STATUS_COLORS, buildLineRows, commentKey, computeCards, defaultComment, detectFile, flagConflicts, fmtAvg, fmtNum, normName, parseReportRows, unseenProspection, yesterdayIso,
+  NOT_IN_SYSTEM, NO_PHARMACY, PHARMACY_LINE, buildPharmacyRows, lineName, totalVisits, type PharmacyRow, STATUS_COLORS, buildLineRows, commentKey, computeCards, defaultComment, detectFile, flagConflicts, fmtAvg, fmtNum, normName, parseReportRows, unseenProspection, yesterdayIso,
   type DailyRow, type FileRep, type ParsedFile, type Shift,
 } from '../features/daily/dailyMath'
 import { useAsync } from '../features/dashboard/useAsync'
@@ -16,6 +16,7 @@ import { fetchDailyReps, fetchProspection, saveProspection } from '../lib/api/da
 import { cn } from '../lib/utils'
 
 const LINES = [1, 2, 3] as const
+const ALL_LINES = [...LINES, PHARMACY_LINE]
 const LOGO = `${import.meta.env.BASE_URL}assets/cira-logo.png`
 const GREEN = '#1B5E42'
 const SELECT = 'h-8 rounded-control border bg-card px-2 text-sm text-foreground'
@@ -131,7 +132,7 @@ function UploadZone({ files, onFiles, onChange, onRemove }: {
       >
         <Upload className="h-5 w-5 text-muted-foreground" aria-hidden />
         <p className="text-sm font-medium">Drop the CRM Daily Report files here, or click to choose</p>
-        <p className="text-xs text-muted-foreground">PM and Pharmacy files for CIRA 1, 2 and 3 (up to six); the type and line are detected from the content. Nothing is uploaded — files are read in this browser only.</p>
+        <p className="text-xs text-muted-foreground">PM and Pharmacy files for CIRA 1, 2 and 3, plus the Pharmacy Line file; the type and line are detected from the content. Nothing is uploaded — files are read in this browser only.</p>
         <input ref={input} type="file" multiple accept=".xlsx,.xls" className="hidden" onChange={(e) => { onFiles([...(e.target.files ?? [])]); e.target.value = '' }} />
       </div>
       {files.length > 0 && (
@@ -142,11 +143,11 @@ function UploadZone({ files, onFiles, onChange, onRemove }: {
               <span className="min-w-0 flex-1 truncate" title={f.name}>{f.name}</span>
               <span className="text-xs text-muted-foreground">{f.parsed.reps.length} reps</span>
               {f.needsChoice && f.shift === null && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Needs a choice</span>}
-              <select aria-label={`Line of ${f.name}`} className={cn(SELECT, f.line === null && 'border-destructive')} value={f.line ?? ''} onChange={(e) => onChange(f.id, { line: e.target.value ? Number(e.target.value) : null })}>
+              <select aria-label={`Line of ${f.name}`} className={cn(SELECT, f.line === null && 'border-destructive')} value={f.line ?? ''} onChange={(e) => { const l = e.target.value ? Number(e.target.value) : null; onChange(f.id, l === PHARMACY_LINE ? { line: l, shift: 'PHARMA' } : { line: l }) }}>
                 <option value="">Line?</option>
-                {LINES.map((l) => <option key={l} value={l}>CIRA {l}</option>)}
+                {ALL_LINES.map((l) => <option key={l} value={l}>{lineName(l)}</option>)}
               </select>
-              <select aria-label={`Type of ${f.name}`} className={cn(SELECT, f.shift === null && 'border-destructive')} value={f.shift ?? ''} onChange={(e) => onChange(f.id, { shift: (e.target.value || null) as Shift | null })}>
+              <select aria-label={`Type of ${f.name}`} className={cn(SELECT, f.shift === null && 'border-destructive')} value={f.shift ?? ''} disabled={f.line === PHARMACY_LINE} onChange={(e) => onChange(f.id, { shift: (e.target.value || null) as Shift | null })}>
                 <option value="">Type?</option>
                 <option value="PM">PM</option>
                 <option value="PHARMA">Pharmacy</option>
@@ -252,6 +253,41 @@ function LineView({ line, date, rows, comment, setComment }: {
   )
 }
 
+/* ------------------------------ Pharmacy Line ------------------------------ */
+function PharmacyView({ date, rows }: { date: string; rows: PharmacyRow[] }) {
+  const cell = 'border border-black/60 px-2 py-1'
+  return (
+    <div className="max-w-3xl space-y-4">
+      <div className="flex min-h-[90px] flex-wrap items-center gap-3 rounded-2xl px-[14px] py-2 text-white" style={{ background: GREEN }}>
+        <img src={LOGO} alt="" className="h-[70px] w-[70px] shrink-0 rounded-xl bg-white object-contain p-[5px]" />
+        <h2 className="flex flex-1 items-center justify-center text-center text-lg font-bold">PHARMACY LINE - DAILY PERFORMANCE</h2>
+        <div className="shrink-0 text-center text-sm">{format(parseISO(date), 'EEEE, MMMM d, yyyy')}</div>
+      </div>
+      <div className="overflow-x-auto rounded-card border-2 border-black bg-card">
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr className="text-white" style={{ background: GREEN }}>
+              {['Medical Rep', 'Pharmacy Visits'].map((h) => <th key={h} className="border border-black px-2 py-1.5 text-center font-normal">{h}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.norm}>
+                <td className={cell}>{r.rep}</td>
+                <td className={cn(cell, 'tnum text-center')}>{fmtNum(r.visits)}</td>
+              </tr>
+            ))}
+            <tr className="bg-[#C5E0B3] font-bold text-black">
+              <td className={cell}>Total ({rows.length} reps)</td>
+              <td className={cn(cell, 'tnum text-center')}>{fmtNum(totalVisits(rows))}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
 /* ------------------------------ page ------------------------------ */
 export default function DailyReporting() {
   const [date, setDate] = useState(yesterdayIso)
@@ -291,6 +327,8 @@ export default function DailyReporting() {
     return out
   }, [files, reps.data, prosSet])
 
+  const pharmacyRows = useMemo(() => buildPharmacyRows(merge(files.filter((f) => f.line === PHARMACY_LINE))), [files])
+
   const comment = (k: string, r: DailyRow) => edited[k] ?? readComment(k) ?? defaultComment(r)
   const setComment = (k: string, v: string) => {
     setEdited((cur) => ({ ...cur, [k]: v }))
@@ -304,7 +342,7 @@ export default function DailyReporting() {
         const rows = byLine.get(l) ?? []
         return { line: l, rows, comments: Object.fromEntries(rows.map((r) => [r.key, comment(commentKey(date, l, r.norm), r)])) }
       })
-      await downloadDailyWorkbook(date, sheets, LOGO)
+      await downloadDailyWorkbook(date, sheets, LOGO, pharmacyRows)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Export failed')
     } finally {
@@ -330,7 +368,7 @@ export default function DailyReporting() {
               <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className="h-8 rounded-control border bg-card px-2 text-sm" />
             </label>
             <ProspectionDialog saved={prosNames} suggestions={suggestions} unseen={unseen} onSaved={setProsSaved} />
-            <Button onClick={() => void download()} disabled={busy || byLine.size === 0}><Download className="h-4 w-4" aria-hidden /> Download Excel</Button>
+            <Button onClick={() => void download()} disabled={busy || (byLine.size === 0 && pharmacyRows.length === 0)}><Download className="h-4 w-4" aria-hidden /> Download Excel</Button>
           </>
         }
       />
@@ -351,7 +389,7 @@ export default function DailyReporting() {
       {reps.error && <ErrorState className="py-4" title="Could not load the reps from the system" message={`${reps.error} — every rep will show as Not in system.`} onRetry={reps.reload} />}
 
       <div role="tablist" className="flex gap-1">
-        {LINES.map((l) => (
+        {ALL_LINES.map((l) => (
           <button
             key={l}
             role="tab"
@@ -360,17 +398,25 @@ export default function DailyReporting() {
             className={cn('rounded-control border px-4 py-1.5 text-sm font-medium', line === l ? 'border-transparent text-white' : 'bg-card hover:bg-muted')}
             style={line === l ? { background: GREEN } : undefined}
           >
-            CIRA {l}{byLine.has(l) ? '' : ' (no files)'}
+            {lineName(l)}{(l === PHARMACY_LINE ? pharmacyRows.length > 0 : byLine.has(l)) ? '' : ' (no files)'}
           </button>
         ))}
       </div>
-      <p className="text-sm text-muted-foreground" data-testid="line-status">
-        PM file: {fileStatus(files, line, 'PM')} / Pharmacy file: {fileStatus(files, line, 'PHARMA')}
-      </p>
-      {rows ? (
-        <LineView line={line} date={date} rows={rows} comment={comment} setComment={setComment} />
+      {line === PHARMACY_LINE ? (
+        pharmacyRows.length > 0
+          ? <PharmacyView date={date} rows={pharmacyRows} />
+          : <Card className="p-8 text-center text-sm text-muted-foreground">Upload the Pharmacy Line file to see its report.</Card>
       ) : (
-        <Card className="p-8 text-center text-sm text-muted-foreground">Upload the PM and Pharmacy files for CIRA {line} to see its report.</Card>
+        <>
+          <p className="text-sm text-muted-foreground" data-testid="line-status">
+            PM file: {fileStatus(files, line, 'PM')} / Pharmacy file: {fileStatus(files, line, 'PHARMA')}
+          </p>
+          {rows ? (
+            <LineView line={line} date={date} rows={rows} comment={comment} setComment={setComment} />
+          ) : (
+            <Card className="p-8 text-center text-sm text-muted-foreground">Upload the PM and Pharmacy files for CIRA {line} to see its report.</Card>
+          )}
+        </>
       )}
     </div>
   )

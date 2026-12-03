@@ -1,4 +1,4 @@
-import { NO_PHARMACY, STATUS_COLORS, computeCards, fmtAvg, type Cards, type DailyRow } from './dailyMath'
+import { NO_PHARMACY, STATUS_COLORS, computeCards, fmtAvg, totalVisits, type Cards, type DailyRow, type PharmacyRow } from './dailyMath'
 
 export interface DailySheetInput { line: number; rows: DailyRow[]; comments: Record<string, string> }
 
@@ -69,6 +69,29 @@ export function buildDailySheet(input: DailySheetInput) {
 
   const heights: (number | undefined)[] = [...HEIGHTS, ...rows.map(() => 18)]
   return { name: `CIRA ${input.line}`, cells, merges, widths: WIDTHS, heights }
+}
+
+/** The "Pharmacy Line" sheet: title (logo drawn on top), date, rep name + pharmacy visits, total. */
+export function buildPharmacySheet(date: string, rows: PharmacyRow[]) {
+  const edge = { top: thin, bottom: thin, left: thin, right: thin }
+  const st = (o: { bg?: string; rgb?: string; sz?: number; bold?: boolean; align?: 'left' | 'center' }): Style => ({
+    font: font(o.sz ?? 12, { rgb: o.rgb, bold: o.bold }), ...(o.bg ? { fill: fill(o.bg) } : {}),
+    alignment: { horizontal: o.align ?? 'center', vertical: 'center' }, border: edge,
+  })
+  const title = st({ bg: GREEN, rgb: 'FFFFFF', sz: 14, bold: true })
+  const day = st({ bg: STRIP, bold: true })
+  const head = st({ bg: GREEN, rgb: 'FFFFFF' })
+  const foot = (align: 'left' | 'center') => st({ bg: STRIP, bold: true, align })
+  const cells: Cell[][] = [
+    [{ v: 'PHARMACY LINE - DAILY PERFORMANCE', s: title }, { v: null, s: title }],
+    [{ v: new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }), s: day }, { v: null, s: day }],
+    [{ v: 'Medical Rep', s: head }, { v: 'Pharmacy Visits', s: head }],
+    ...rows.map((r): Cell[] => [{ v: r.rep, s: st({ align: 'left' }) }, { v: r.visits, s: st({}) }]),
+    [{ v: `Total (${rows.length} reps)`, s: foot('left') }, { v: totalVisits(rows), s: foot('center') }],
+  ]
+  const merges = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 1 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 1 } }]
+  const heights: (number | undefined)[] = [67.5, 22, 24, ...rows.map(() => 18), 20]
+  return { name: 'Pharmacy Line', cells, merges, widths: [62, 24], heights }
 }
 
 /* ------------------------------ workbook + logo / print setup ------------------------------ */
@@ -182,13 +205,14 @@ export function patchSheetXml(xml: string, withDrawing: boolean): string {
 }
 
 /** The .xlsx file as bytes; `logo` is the PNG for the top-left corner (null = no picture). */
-export async function buildDailyWorkbook(date: string, sheets: DailySheetInput[], logo: ArrayBuffer | null): Promise<Uint8Array> {
+export async function buildDailyWorkbook(date: string, sheets: DailySheetInput[], logo: ArrayBuffer | null, pharmacy: PharmacyRow[] = []): Promise<Uint8Array> {
   const [mod, fflate] = await Promise.all([import('xlsx-js-style'), import('fflate')])
   const { unzipSync, zipSync, strToU8, strFromU8 } = fflate
   const XLSX = mod.default ?? (mod as unknown as typeof mod.default)
   const wb = XLSX.utils.book_new()
-  for (const input of sheets) {
-    const g = buildDailySheet(input)
+  const grids = sheets.map(buildDailySheet)
+  if (pharmacy.length > 0) grids.push(buildPharmacySheet(date, pharmacy))
+  for (const g of grids) {
     const ws: Record<string, unknown> = {}
     g.cells.forEach((row, r) =>
       row.forEach((cell, c) => {
@@ -199,7 +223,7 @@ export async function buildDailyWorkbook(date: string, sheets: DailySheetInput[]
         ws[XLSX.utils.encode_cell({ r, c })] = out
       }),
     )
-    ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: g.cells.length - 1, c: 9 } })
+    ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: g.cells.length - 1, c: g.widths.length - 1 } })
     ws['!merges'] = g.merges
     ws['!cols'] = g.widths.map((wch) => ({ wch }))
     ws['!rows'] = g.heights.map((h) => (h ? { hpt: h } : {}))
@@ -213,11 +237,13 @@ export async function buildDailyWorkbook(date: string, sheets: DailySheetInput[]
     files['xl/media/cira-logo.png'] = new Uint8Array(logo)
     if (!/Extension="png"/.test(types)) types = types.replace('<Override', '<Default Extension="png" ContentType="image/png"/><Override')
   }
-  sheets.forEach((input, i) => {
+  grids.forEach((_, i) => {
+    const input = sheets[i] // undefined for the Pharmacy Line sheet: logo only
     const n = i + 1
     const path = `xl/worksheets/sheet${n}.xml`
     files[path] = strToU8(patchSheetXml(strFromU8(files[path]), true))
-    files[`xl/drawings/drawing${n}.xml`] = strToU8(drawingXml(input.line, date, computeCards(input.rows), withLogo))
+    shapeId = 10
+    files[`xl/drawings/drawing${n}.xml`] = strToU8(input ? drawingXml(input.line, date, computeCards(input.rows), withLogo) : `${XML_HEAD}<xdr:wsDr ${NS_DRAWING}>${logoAnchors(withLogo)}</xdr:wsDr>`)
     if (withLogo) files[`xl/drawings/_rels/drawing${n}.xml.rels`] = strToU8(`${XML_HEAD}<Relationships ${RELS_NS}><Relationship Id="rId1" Type="${REL}/image" Target="../media/cira-logo.png"/></Relationships>`)
     files[`xl/worksheets/_rels/sheet${n}.xml.rels`] = strToU8(`${XML_HEAD}<Relationships ${RELS_NS}><Relationship Id="rId1" Type="${REL}/drawing" Target="../drawings/drawing${n}.xml"/></Relationships>`)
     types = types.replace('</Types>', `<Override PartName="/xl/drawings/drawing${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>`)
@@ -226,9 +252,9 @@ export async function buildDailyWorkbook(date: string, sheets: DailySheetInput[]
   return zipSync(files)
 }
 
-export async function downloadDailyWorkbook(date: string, sheets: DailySheetInput[], logoUrl: string): Promise<void> {
+export async function downloadDailyWorkbook(date: string, sheets: DailySheetInput[], logoUrl: string, pharmacy: PharmacyRow[] = []): Promise<void> {
   const logo = await fetch(logoUrl).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)
-  const bytes = await buildDailyWorkbook(date, sheets, logo)
+  const bytes = await buildDailyWorkbook(date, sheets, logo, pharmacy)
   const blob = new Blob([bytes as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
