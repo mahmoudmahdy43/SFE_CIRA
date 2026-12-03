@@ -14,9 +14,9 @@ const med = { style: 'medium', color: { rgb: '000000' } }
 const fill = (rgb: string) => ({ patternType: 'solid', fgColor: { rgb } })
 const font = (sz: number, o: { bold?: boolean; rgb?: string } = {}) => ({ name: 'Arial', sz, bold: o.bold ?? false, color: { rgb: o.rgb ?? '000000' } })
 
-/** The Pharmacy Line sheet is the same layout without the PM Visits column. */
-const PM_COL = HEADERS.indexOf('PM Visits')
-const columnsOf = <T,>(line: number, all: T[]): T[] => (line === PHARMACY_LINE ? all.filter((_, i) => i !== PM_COL) : all)
+/** The Pharmacy Line sheet is the same layout without the District Manager and PM Visits columns. */
+const PHARMA_HIDDEN = ['District Manager', 'PM Visits'].map((h) => HEADERS.indexOf(h))
+const columnsOf = <T,>(line: number, all: T[]): T[] => (line === PHARMACY_LINE ? all.filter((_, i) => !PHARMA_HIDDEN.includes(i)) : all)
 
 /** Excel serial number of an ISO day. */
 export const excelSerial = (iso: string): number => {
@@ -33,6 +33,7 @@ export function buildDailySheet(input: DailySheetInput) {
   const { rows, comments } = input
   const headers = columnsOf(input.line, HEADERS)
   const n = headers.length
+  const skip = input.line === PHARMACY_LINE ? 1 : 0 // no District Manager column: everything moves one to the left
   const cells: Cell[][] = []
   const merges: { s: { r: number; c: number }; e: { r: number; c: number } }[] = []
   const put = (r: number, c: number, cell: Cell) => {
@@ -65,11 +66,11 @@ export function buildDailySheet(input: DailySheetInput) {
         border: { top: firstOfGroup ? med : thin, bottom: last ? med : thin, left: c === 0 ? med : thin, right: c === n - 1 ? med : thin },
       }
     }
-    put(r, 0, { v: row.districtManager, s: base(0, 'left') })
-    put(r, 1, { v: row.rep, s: base(1, 'left') })
-    put(r, 2, { v: row.inSystem ? `● ${row.status}` : `⚠ ${row.status}`, s: base(2, 'center') })
-    put(r, 3, { v: row.reporting, s: base(3, 'center', STATUS_COLORS[row.reporting]) })
-    ;(input.line === PHARMACY_LINE ? [row.pharmacy, row.vacations, row.office, row.activities] : [row.pm, row.pharmacy, row.vacations, row.office, row.activities]).forEach((v, k) => put(r, 4 + k, { v: v ?? NO_PHARMACY, s: base(4 + k, 'center') }))
+    if (!skip) put(r, 0, { v: row.districtManager, s: base(0, 'left') })
+    put(r, 1 - skip, { v: row.rep, s: base(1 - skip, 'left') })
+    put(r, 2 - skip, { v: row.inSystem ? `● ${row.status}` : `⚠ ${row.status}`, s: base(2 - skip, 'center') })
+    put(r, 3 - skip, { v: row.reporting, s: base(3 - skip, 'center', STATUS_COLORS[row.reporting]) })
+    ;(input.line === PHARMACY_LINE ? [row.pharmacy, row.vacations, row.office, row.activities] : [row.pm, row.pharmacy, row.vacations, row.office, row.activities]).forEach((v, k) => put(r, 4 - skip + k, { v: v ?? NO_PHARMACY, s: base(4 - skip + k, 'center') }))
     put(r, n - 1, { v: comments[row.key] ?? '', s: base(n - 1, 'left') })
   })
 

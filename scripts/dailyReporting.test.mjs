@@ -34,6 +34,7 @@ t('Pharmacy Line file: detected from its A row, same rows and cards as a CIRA li
   assert.deepEqual(d.detectFile('SOP_2026_3.xlsx', p), { shift: 'PHARMA', line: d.PHARMACY_LINE, needsChoice: false })
   const rows = d.buildPharmacyLineRows([...p.reps, { name: 'Bob', norm: 'bob', visits: 0, vacations: 0, office: 1, activities: 0 }], [])
   assert.deepEqual(rows.map((r) => [r.rep, r.pharmacy, r.office, r.reporting]), [['Ann', 9, 0, 'Reported Day'], ['Bob', 0, 1, 'Reported Day'], ['Zed', 12, 0, 'Reported Day']])
+  assert.ok(rows.every((r) => r.districtManager === ''))
   const c = d.computeCards(rows)
   assert.equal(c.office, 1); assert.equal(c.avgPharmacy, 10.5)
 })

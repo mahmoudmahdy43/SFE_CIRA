@@ -186,9 +186,11 @@ export function buildLineRows(line: number, pm: FileRep[], pharmacy: FileRep[] |
 }
 
 /* ------------------------------ Pharmacy Line ------------------------------ */
-/** Same rows as a CIRA line, from its single file: the visits are pharmacy visits (no doctors, so no PM column is shown). */
+/** Rows from its single file: the visits are pharmacy visits. No PM or District Manager column, so the manager is blank and reps sort by name. */
 export const buildPharmacyLineRows = (reps: FileRep[], sys: SystemRep[], prospection: ReadonlySet<string> = new Set()): DailyRow[] =>
   buildLineRows(PHARMACY_LINE, reps, reps, sys, prospection)
+    .map((r) => ({ ...r, districtManager: '' }))
+    .sort((a, b) => a.rep.localeCompare(b.rep))
 
 /* ------------------------------ cards ------------------------------ */
 export interface Cards {

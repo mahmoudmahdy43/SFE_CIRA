@@ -201,14 +201,14 @@ function LineView({ line, date, rows, comment, setComment }: {
       </div>
       {missing > 0 && (
         <p className="my-3 flex items-center gap-2 rounded-control border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden /> {missing} rep{missing === 1 ? '' : 's'} in the files {missing === 1 ? 'is' : 'are'} not in the system (District Manager shown as Unassigned).
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden /> {missing} rep{missing === 1 ? '' : 's'} in the files {missing === 1 ? 'is' : 'are'} not in the system{pharmaOnly ? '' : ' (District Manager shown as Unassigned)'}.
         </p>
       )}
       <div className="overflow-x-auto rounded-card border-2 border-black bg-card">
         <table className="w-full min-w-[960px] border-collapse text-sm">
           <thead>
             <tr className="text-white" style={{ background: GREEN }}>
-              {['District Manager', 'Medical Rep', 'Status', 'Reporting Status', 'PM Visits', 'Pharmacy Visits', 'Vacations', 'Office Work', 'Activities', 'Comment'].filter((h) => !pharmaOnly || h !== 'PM Visits').map((h) => (
+              {['District Manager', 'Medical Rep', 'Status', 'Reporting Status', 'PM Visits', 'Pharmacy Visits', 'Vacations', 'Office Work', 'Activities', 'Comment'].filter((h) => !pharmaOnly || (h !== 'PM Visits' && h !== 'District Manager')).map((h) => (
                 <th key={h} className="border border-black px-2 py-1.5 text-center font-normal">{h}</th>
               ))}
             </tr>
@@ -222,7 +222,7 @@ function LineView({ line, date, rows, comment, setComment }: {
               const num = cn(cell, 'tnum text-center')
               return (
                 <tr key={r.key} style={tint}>
-                  <td className={cell}>{r.districtManager}</td>
+                  {!pharmaOnly && <td className={cell}>{r.districtManager}</td>}
                   <td className={cell}>{r.rep}{r.prospection && <span className="ml-2 rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-300">Prospection</span>}</td>
                   <td className={cn(cell, 'text-center')}>
                     {r.inSystem
