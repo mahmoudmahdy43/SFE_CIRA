@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState, type DragEvent } from 'react'
 import { format, parseISO } from 'date-fns'
-import { AlertTriangle, Download, FileSpreadsheet, ListChecks, Plus, Trash2, Upload, X } from 'lucide-react'
+import { AlertTriangle, Copy, Download, FileSpreadsheet, ListChecks, Plus, Trash2, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { ErrorState, PageHeader } from '../components/app/states'
 import { Button } from '../components/ui/button'
 import { Card, Input } from '../components/ui/misc'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/overlay'
+import { buildDailyEmail } from '../features/daily/dailyEmail'
 import { downloadDailyWorkbook } from '../features/daily/dailyExport'
 import {
   NOT_IN_SYSTEM, NO_PHARMACY, PHARMACY_LINE, buildPharmacyLineRows, lineName, STATUS_COLORS, buildLineRows, commentKey, computeCards, defaultComment, detectFile, flagConflicts, fmtAvg, fmtNum, normName, parseReportRows, unseenProspection, yesterdayIso,
@@ -301,6 +302,20 @@ export default function DailyReporting() {
     try { localStorage.setItem(k, v) } catch { /* storage unavailable: kept in memory only */ }
   }
 
+  const copyEmail = async () => {
+    const lines = LINES.map((l) => ({ line: l, rows: byLine.get(l) ?? null }))
+    const mail = buildDailyEmail(date, lines)
+    try {
+      const blob = (t: string, type: string) => new Blob([t], { type })
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': blob(mail.html, 'text/html'), 'text/plain': blob(mail.text, 'text/plain') })])
+      const missing = lines.filter((l) => l.rows === null).map((l) => `CIRA ${l.line}`)
+      if (missing.length > 0) toast.warning(`E-mail copied, but there are no files for ${missing.join(', ')}`)
+      else toast.success('E-mail copied. Paste it into your message.')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Copy failed')
+    }
+  }
+
   const download = async () => {
     setBusy(true)
     try {
@@ -334,6 +349,7 @@ export default function DailyReporting() {
               <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className="h-8 rounded-control border bg-card px-2 text-sm" />
             </label>
             <ProspectionDialog saved={prosNames} suggestions={suggestions} unseen={unseen} onSaved={setProsSaved} />
+            <Button onClick={() => void copyEmail()} disabled={!LINES.some((l) => byLine.has(l)) || reps.loading}><Copy className="h-4 w-4" aria-hidden /> Copy Email</Button>
             <Button onClick={() => void download()} disabled={busy || byLine.size === 0}><Download className="h-4 w-4" aria-hidden /> Download Excel</Button>
           </>
         }
