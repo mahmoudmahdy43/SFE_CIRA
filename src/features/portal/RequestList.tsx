@@ -47,7 +47,7 @@ export function ItemCard({ r, showRep, actions, selected, onSelect, compact }: {
   const [hist, setHist] = useState<HistoryRow[] | null>(null)
   const toggleHist = async () => setHist(hist ? null : await statusHistory(r.id).catch(() => []))
   const meta = r.kind === 'add'
-    ? [r.account_type, r.account_name && r.doctor_name ? r.account_name : null, r.department, r.speciality, r.class && `Class ${r.class}`, r.territory, r.brick].filter(Boolean).join(' · ')
+    ? [r.account_type, r.account_name && r.account_name !== r.doctor_name ? r.account_name : null, r.department, r.speciality, r.class && `Class ${r.class}`, r.territory, r.brick].filter(Boolean).join(' · ')
     : r.kind === 'deactivate' ? `Reason: ${r.reason ?? '—'}` : ''
   return (
     <li className={cn('space-y-1.5 rounded-card border bg-card p-3', selected && 'border-primary')}>

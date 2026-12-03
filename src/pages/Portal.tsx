@@ -9,8 +9,8 @@ import {
   changePin, codeSignIn, deleteItem, exportRows, listRequests, managerApproveRep, managerDecide, notificationsList,
   notificationsRead, portalLookups, portalMe, sfeDecide, submitBatch, type ExportRow, type Lookups, type Notification, type PortalMe, type PortalRequest,
 } from '../features/portal/api'
-import { ACCOUNT_TYPES, KIND_LABEL, STATUS_LABEL, pinProblem } from '../features/portal/portalLogic'
-import { DoctorActionForm, Field, ItemForm, Modal } from '../features/portal/PortalForms'
+import { ACCOUNT_TYPES, GROUP_TYPES, KIND_LABEL, STATUS_LABEL, pinProblem } from '../features/portal/portalLogic'
+import { DoctorActionForm, Field, GroupForm, ItemForm, Modal } from '../features/portal/PortalForms'
 import { Accordion, ItemCard, ManagerActions, StatusCounts } from '../features/portal/RequestList'
 import { useAuth } from '../context/AuthContext'
 
@@ -242,7 +242,9 @@ function RepView({ me }: { me: PortalMe }) {
       {modal && lookups && (
         <Modal title={`${modal.item ? 'Edit' : 'New'} · ${modal.kind === 'add' ? (modal.type ?? '') : KIND_LABEL[modal.kind]}`} onClose={() => setModal(null)}>
           {modal.kind === 'add'
-            ? <ItemForm me={me} lookups={lookups} accountType={modal.type ?? type} item={modal.item} onSaved={reload} onClose={() => setModal(null)} />
+            ? (GROUP_TYPES.includes(modal.type ?? type)
+              ? <GroupForm me={me} lookups={lookups} accountType={modal.type ?? type} item={modal.item} onSaved={reload} onClose={() => setModal(null)} />
+              : <ItemForm me={me} lookups={lookups} accountType={modal.type ?? type} item={modal.item} onSaved={reload} onClose={() => setModal(null)} />)
             : <DoctorActionForm kind={modal.kind} me={me} lookups={lookups} item={modal.item} onSaved={reload} onClose={() => setModal(null)} />}
         </Modal>
       )}

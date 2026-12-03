@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { loginEmail, pinToPassword, hasTitlePrefix, pinProblem, cleanName, normName, nameProblem, phoneProblem, addressProblem, normPhone, fieldMap, countByStatus } from '../src/features/portal/portalLogic.ts'
+import { loginEmail, pinToPassword, hasTitlePrefix, pinProblem, cleanName, normName, nameProblem, phoneProblem, addressProblem, normPhone, fieldMap, countByStatus, composeAccountName } from '../src/features/portal/portalLogic.ts'
 
 assert.equal(loginEmail('rep', ' 1C0813 '), 'rep-1c0813@portal.cira.app')
 assert.equal(loginEmail('dm', 'M-12'), 'dm-m12@portal.cira.app')
@@ -37,4 +37,9 @@ assert.equal(addressProblem('12 El Nasr street'), null)
 const cfg = fieldMap([{ account_type: 'Pharmacy', field: 'speciality', visible: false, required: false, label: 'Speciality' }], 'Pharmacy')
 assert.equal(cfg.speciality.visible, false)
 assert.deepEqual(countByStatus([{ status: 'draft' }, { status: 'draft' }, { status: 'completed' }]), { draft: 2, completed: 1 })
+assert.equal(composeAccountName('Poly Clinics', 'مركز', ' النور  ', 'name', ''), 'مركز النور')
+assert.equal(composeAccountName('Hospitals', '', 'المطرية', 'name', ''), 'مستشفى المطرية')
+assert.equal(composeAccountName('Hospitals', '', 'المطرية', 'clinic', 'الباطنة'), 'عيادة الباطنة مستشفى المطرية')
+assert.equal(composeAccountName('AM Center', 'تعاقد', 'المطرية', 'clinic', 'جراحة تجميل'), 'عيادة جراحة تجميل تعاقد المطرية')
+assert.equal(composeAccountName('AM Center', 'مركز', '', 'name', ''), '')
 console.log('portal ok')

@@ -96,3 +96,15 @@ export function countByStatus<T extends { status: string }>(rows: T[]): Record<s
   for (const r of rows) o[r.status] = (o[r.status] ?? 0) + 1
   return o
 }
+
+export const GROUP_TYPES = ['Poly Clinics', 'AM Center', 'Hospitals']
+export const POLY_PREFIXES = ['مركز', 'مستشفى', 'مستوصف']
+export const AM_PREFIXES = ['تعاقد', 'مركز']
+
+/** Account name of Poly Clinics / AM Center / Hospitals (mirrors portal_save_item). */
+export function composeAccountName(type: string, prefix: string, base: string, mode: 'name' | 'clinic', dept: string): string {
+  const b = base.replace(/\s+/g, ' ').trim()
+  if (!b) return ''
+  const acc = `${type === 'Hospitals' ? 'مستشفى' : prefix} ${b}`
+  return mode === 'clinic' && dept ? `عيادة ${dept} ${acc}` : acc
+}
