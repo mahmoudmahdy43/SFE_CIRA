@@ -288,7 +288,10 @@ export function GroupForm({ me, lookups, accountType, item, onSaved, onClose }: 
     const todo = docs.filter((d, i) => i === 0 || filled(d))
     for (const [i, d] of todo.entries()) {
       const lab = `Doctor ${i + 1}`
-      if (mode(d) === 'name') { const p = nameProblem(d.n, `${lab} name`); if (p) return setErr(p) }
+      if (mode(d) === 'name') {
+        const p = nameProblem(d.n, `${lab} name`); if (p) return setErr(p)
+        if (!poly && !d.sp) return setErr(`${lab}: choose the speciality`)
+      }
       else if (!d.sp) return setErr(`${lab}: choose the clinic speciality`)
       if (d.ph.trim()) { const p = phoneProblem(d.ph); if (p) return setErr(`${lab}: ${p}`) }
     }
@@ -298,7 +301,7 @@ export function GroupForm({ me, lookups, accountType, item, onSaved, onClose }: 
       for (const [i, d] of todo.entries()) {
         await saveItem({
           kind: 'add', id: i === 0 ? item?.id : undefined, account_type: accountType, acct_prefix: hosp ? '' : prefix, acct_base: base,
-          entry_mode: mode(d), doctor_name: mode(d) === 'name' ? cleanName(d.n) : '', speciality: mode(d) === 'clinic' ? d.sp : '',
+          entry_mode: mode(d), doctor_name: mode(d) === 'name' ? cleanName(d.n) : '', speciality: poly ? '' : d.sp,
           phone: d.ph, class: d.cl, address: addr, territory: terr, brick, notes,
         })
         saved++
@@ -357,9 +360,18 @@ export function GroupForm({ me, lookups, accountType, item, onSaved, onClose }: 
             </div>
           )}
           {mode(d) === 'name' ? (
-            <Field label="Doctor name" required={i === 0} hint="اكتب اسم الدكتور ثنائيًا على الأقل، بدون ألقاب">
-              <Input required={i === 0} value={d.n} onChange={(e) => setDoc(i, { n: e.target.value })} />
-            </Field>
+            <>
+              <Field label="Doctor name" required={i === 0} hint="اكتب اسم الدكتور ثنائيًا على الأقل، بدون ألقاب">
+                <Input required={i === 0} value={d.n} onChange={(e) => setDoc(i, { n: e.target.value })} />
+              </Field>
+              {!poly && (
+                <Field label="Speciality" required={i === 0}>
+                  <select className={selectCls} required={i === 0} value={d.sp} onChange={(e) => setDoc(i, { sp: e.target.value })}>
+                    <option value="">Select…</option>{lookups.clinic_specialities.map((s) => <option key={s.name} value={s.name}>{s.name} — {s.ar}</option>)}
+                  </select>
+                </Field>
+              )}
+            </>
           ) : (
             <Field label="Clinic speciality" required={i === 0}>
               <select className={selectCls} required={i === 0} value={d.sp} onChange={(e) => setDoc(i, { sp: e.target.value })}>
