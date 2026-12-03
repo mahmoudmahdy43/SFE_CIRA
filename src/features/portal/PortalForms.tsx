@@ -83,13 +83,13 @@ export function ItemForm({ me, lookups, accountType, item, onSaved, onClose }: {
     <form onSubmit={submit} className="space-y-4">
       {show('doctor_name') && (
         <Field label={lab('doctor_name', 'Doctor name')} required={req('doctor_name')}
-          hint={f.doctor_name && cleaned !== f.doctor_name.trim() ? `Will be saved as: ${cleaned}` : 'Full name, no Dr / د. / دكتور / أ.د'}>
+          hint={f.doctor_name && cleaned !== f.doctor_name.trim() ? `سيتم الحفظ باسم: ${cleaned}` : 'اكتب اسم الدكتور ثنائيًا على الأقل، بدون ألقاب'}>
           <Input required={req('doctor_name')} value={f.doctor_name} onChange={(e) => set('doctor_name', e.target.value)} />
         </Field>
       )}
       {show('account_name') && <Field label={lab('account_name', 'Account name')} required={req('account_name')}><Input required={req('account_name')} value={f.account_name} onChange={(e) => set('account_name', e.target.value)} /></Field>}
       {show('department') && <Field label={lab('department', 'Department')} required={req('department')}><Input required={req('department')} value={f.department} onChange={(e) => set('department', e.target.value)} /></Field>}
-      <Field label="Address" required hint="At least 10 characters"><Input required value={f.address} onChange={(e) => set('address', e.target.value)} /></Field>
+      <Field label="Address" required hint="اكتب اسم الشارع والمنطقة وعلامة مميزة"><Input required placeholder="اسم الشارع، المنطقة، علامة مميزة" value={f.address} onChange={(e) => set('address', e.target.value)} /></Field>
       <Field label="Phone" required={req('phone')} hint="Optional — Egyptian mobile (01x) or landline with area code"><Input required={req('phone')} inputMode="tel" value={f.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Box"><Input disabled value={me.box ?? ''} /></Field>
@@ -316,18 +316,18 @@ export function GroupForm({ me, lookups, accountType, item, onSaved, onClose }: 
   return (
     <form onSubmit={submit} className="space-y-4">
       {hosp ? (
-        <Field label="Hospital name" required hint='"مستشفى" is added automatically'>
-          <Input required value={base} onChange={(e) => setBase(e.target.value)} placeholder="المطرية" />
+        <Field label="Hospital name" required hint="اكتب اسم المستشفى فقط">
+          <Input required value={base} onChange={(e) => setBase(e.target.value)} placeholder="مثال: كليوباترا" />
         </Field>
       ) : (
-        <Field label={poly ? 'Account name' : 'Center name'} required>
+        <Field label={poly ? 'Account name' : 'Contract / center name'} required hint={`اكتب اسم ${prefix === 'تعاقد' ? 'التعاقد' : prefix === 'مركز' ? 'المركز' : prefix === 'مستشفى' ? 'المستشفى' : 'المستوصف'} فقط`}>
           <div className="grid grid-cols-[7rem_1fr] gap-2">
             <select className={selectCls} value={prefix} onChange={(e) => setPrefix(e.target.value)}>{prefixes.map((p) => <option key={p}>{p}</option>)}</select>
             <Input required value={base} onChange={(e) => setBase(e.target.value)} />
           </div>
         </Field>
       )}
-      <Field label="Address" required hint="Once for the whole account · at least 10 characters"><Input required value={addr} onChange={(e) => setAddr(e.target.value)} /></Field>
+      <Field label="Address" required hint="اكتب اسم الشارع والمنطقة وعلامة مميزة"><Input required placeholder="اسم الشارع، المنطقة، علامة مميزة" value={addr} onChange={(e) => setAddr(e.target.value)} /></Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Box"><Input disabled value={me.box ?? ''} /></Field>
         <Field label="Territory" required>
@@ -353,7 +353,7 @@ export function GroupForm({ me, lookups, accountType, item, onSaved, onClose }: 
             </div>
           )}
           {mode(d) === 'name' ? (
-            <Field label="Doctor name" required={i === 0} hint="Full name, no Dr / د. / دكتور / أ.د">
+            <Field label="Doctor name" required={i === 0} hint="اكتب اسم الدكتور ثنائيًا على الأقل، بدون ألقاب">
               <Input required={i === 0} value={d.n} onChange={(e) => setDoc(i, { n: e.target.value })} />
             </Field>
           ) : (
