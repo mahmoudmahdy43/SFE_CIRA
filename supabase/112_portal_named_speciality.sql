@@ -130,6 +130,7 @@ begin
     raise exception 'Unknown request kind';
   end if;
   return v_id;
+end $$;
 
 grant execute on function portal_save_item(jsonb) to authenticated;
 revoke execute on function portal_save_item(jsonb) from anon, public;
