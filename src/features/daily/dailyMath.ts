@@ -186,20 +186,9 @@ export function buildLineRows(line: number, pm: FileRep[], pharmacy: FileRep[] |
 }
 
 /* ------------------------------ Pharmacy Line ------------------------------ */
-export interface PharmacyRow { rep: string; norm: string; visits: number }
-
-/** Rep name and pharmacy visits only; a rep present in two files is summed. Sorted by name. */
-export function buildPharmacyRows(reps: FileRep[]): PharmacyRow[] {
-  const by = new Map<string, PharmacyRow>()
-  for (const r of reps) {
-    const prev = by.get(r.norm)
-    if (prev) prev.visits += r.visits
-    else by.set(r.norm, { rep: r.name, norm: r.norm, visits: r.visits })
-  }
-  return [...by.values()].sort((a, b) => a.rep.localeCompare(b.rep))
-}
-
-export const totalVisits = (rows: PharmacyRow[]): number => rows.reduce((a, r) => a + r.visits, 0)
+/** Same rows as a CIRA line, from its single file: the visits are pharmacy visits (no doctors, so no PM column is shown). */
+export const buildPharmacyLineRows = (reps: FileRep[], sys: SystemRep[], prospection: ReadonlySet<string> = new Set()): DailyRow[] =>
+  buildLineRows(PHARMACY_LINE, reps, reps, sys, prospection)
 
 /* ------------------------------ cards ------------------------------ */
 export interface Cards {

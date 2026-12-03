@@ -1,4 +1,4 @@
-import { NO_PHARMACY, STATUS_COLORS, computeCards, fmtAvg, totalVisits, type Cards, type DailyRow, type PharmacyRow } from './dailyMath'
+import { NO_PHARMACY, PHARMACY_LINE, STATUS_COLORS, computeCards, fmtAvg, lineName, type Cards, type DailyRow } from './dailyMath'
 
 export interface DailySheetInput { line: number; rows: DailyRow[]; comments: Record<string, string> }
 
@@ -14,6 +14,10 @@ const med = { style: 'medium', color: { rgb: '000000' } }
 const fill = (rgb: string) => ({ patternType: 'solid', fgColor: { rgb } })
 const font = (sz: number, o: { bold?: boolean; rgb?: string } = {}) => ({ name: 'Arial', sz, bold: o.bold ?? false, color: { rgb: o.rgb ?? '000000' } })
 
+/** The Pharmacy Line sheet is the same layout without the PM Visits column. */
+const PM_COL = HEADERS.indexOf('PM Visits')
+const columnsOf = <T,>(line: number, all: T[]): T[] => (line === PHARMACY_LINE ? all.filter((_, i) => i !== PM_COL) : all)
+
 /** Excel serial number of an ISO day. */
 export const excelSerial = (iso: string): number => {
   const [y, m, d] = iso.split('-').map(Number)
@@ -27,22 +31,24 @@ const HEADER_ROW = 8
 /** One CIRA sheet laid out like "MRs Reporting Status": banner, nine cards, then the table (banner and cards are drawn, see drawingXml). */
 export function buildDailySheet(input: DailySheetInput) {
   const { rows, comments } = input
+  const headers = columnsOf(input.line, HEADERS)
+  const n = headers.length
   const cells: Cell[][] = []
   const merges: { s: { r: number; c: number }; e: { r: number; c: number } }[] = []
   const put = (r: number, c: number, cell: Cell) => {
     while (cells.length <= r) cells.push([])
-    for (let i = cells[r].length; i < 10; i++) cells[r][i] = { v: null }
+    for (let i = cells[r].length; i < n; i++) cells[r][i] = { v: null }
     cells[r][c] = cell
   }
-  for (let r = 0; r < HEADER_ROW; r++) for (let c = 0; c < 10; c++) put(r, c, { v: null })
+  for (let r = 0; r < HEADER_ROW; r++) for (let c = 0; c < n; c++) put(r, c, { v: null })
 
   // rows 4-8: light green strip; the banner (rows 1-3) and the nine cards (rows 5-7) are drawing shapes
   const strip = { fill: fill(STRIP) }
-  for (let r = 3; r <= 7; r++) for (let c = 0; c < 10; c++) put(r, c, { v: null, s: strip })
+  for (let r = 3; r <= 7; r++) for (let c = 0; c < n; c++) put(r, c, { v: null, s: strip })
 
   // table header
-  HEADERS.forEach((h, c) =>
-    put(HEADER_ROW, c, { v: h, s: { fill: fill(GREEN), font: font(12, { rgb: 'FFFFFF' }), alignment: { horizontal: 'center', vertical: 'center' }, border: { top: med, bottom: thin, left: c === 0 ? med : thin, right: c === 9 ? med : thin } } }),
+  headers.forEach((h, c) =>
+    put(HEADER_ROW, c, { v: h, s: { fill: fill(GREEN), font: font(12, { rgb: 'FFFFFF' }), alignment: { horizontal: 'center', vertical: 'center' }, border: { top: med, bottom: thin, left: c === 0 ? med : thin, right: c === n - 1 ? med : thin } } }),
   )
 
   rows.forEach((row, i) => {
@@ -55,43 +61,20 @@ export function buildDailySheet(input: DailySheetInput) {
       return {
         font: font(12, { rgb: col?.fg }),
         ...(col ? { fill: fill(col.bg) } : {}),
-        alignment: { horizontal: align, vertical: 'center', wrapText: c === 9 },
-        border: { top: firstOfGroup ? med : thin, bottom: last ? med : thin, left: c === 0 ? med : thin, right: c === 9 ? med : thin },
+        alignment: { horizontal: align, vertical: 'center', wrapText: c === n - 1 },
+        border: { top: firstOfGroup ? med : thin, bottom: last ? med : thin, left: c === 0 ? med : thin, right: c === n - 1 ? med : thin },
       }
     }
     put(r, 0, { v: row.districtManager, s: base(0, 'left') })
     put(r, 1, { v: row.rep, s: base(1, 'left') })
     put(r, 2, { v: row.inSystem ? `● ${row.status}` : `⚠ ${row.status}`, s: base(2, 'center') })
     put(r, 3, { v: row.reporting, s: base(3, 'center', STATUS_COLORS[row.reporting]) })
-    ;[row.pm, row.pharmacy, row.vacations, row.office, row.activities].forEach((v, k) => put(r, 4 + k, { v: v ?? NO_PHARMACY, s: base(4 + k, 'center') }))
-    put(r, 9, { v: comments[row.key] ?? '', s: base(9, 'left') })
+    ;(input.line === PHARMACY_LINE ? [row.pharmacy, row.vacations, row.office, row.activities] : [row.pm, row.pharmacy, row.vacations, row.office, row.activities]).forEach((v, k) => put(r, 4 + k, { v: v ?? NO_PHARMACY, s: base(4 + k, 'center') }))
+    put(r, n - 1, { v: comments[row.key] ?? '', s: base(n - 1, 'left') })
   })
 
   const heights: (number | undefined)[] = [...HEIGHTS, ...rows.map(() => 18)]
-  return { name: `CIRA ${input.line}`, cells, merges, widths: WIDTHS, heights }
-}
-
-/** The "Pharmacy Line" sheet: title (logo drawn on top), date, rep name + pharmacy visits, total. */
-export function buildPharmacySheet(date: string, rows: PharmacyRow[]) {
-  const edge = { top: thin, bottom: thin, left: thin, right: thin }
-  const st = (o: { bg?: string; rgb?: string; sz?: number; bold?: boolean; align?: 'left' | 'center' }): Style => ({
-    font: font(o.sz ?? 12, { rgb: o.rgb, bold: o.bold }), ...(o.bg ? { fill: fill(o.bg) } : {}),
-    alignment: { horizontal: o.align ?? 'center', vertical: 'center' }, border: edge,
-  })
-  const title = st({ bg: GREEN, rgb: 'FFFFFF', sz: 14, bold: true })
-  const day = st({ bg: STRIP, bold: true })
-  const head = st({ bg: GREEN, rgb: 'FFFFFF' })
-  const foot = (align: 'left' | 'center') => st({ bg: STRIP, bold: true, align })
-  const cells: Cell[][] = [
-    [{ v: 'PHARMACY LINE - DAILY PERFORMANCE', s: title }, { v: null, s: title }],
-    [{ v: new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }), s: day }, { v: null, s: day }],
-    [{ v: 'Medical Rep', s: head }, { v: 'Pharmacy Visits', s: head }],
-    ...rows.map((r): Cell[] => [{ v: r.rep, s: st({ align: 'left' }) }, { v: r.visits, s: st({}) }]),
-    [{ v: `Total (${rows.length} reps)`, s: foot('left') }, { v: totalVisits(rows), s: foot('center') }],
-  ]
-  const merges = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 1 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 1 } }]
-  const heights: (number | undefined)[] = [67.5, 22, 24, ...rows.map(() => 18), 20]
-  return { name: 'Pharmacy Line', cells, merges, widths: [62, 24], heights }
+  return { name: lineName(input.line), cells, merges, widths: columnsOf(input.line, WIDTHS), heights }
 }
 
 /* ------------------------------ workbook + logo / print setup ------------------------------ */
@@ -104,7 +87,9 @@ const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships
 const PX = 9525 // EMU per pixel
 /** Excel column width (the width attribute that SheetJS writes for a width in characters) as pixels. */
 const colPx = (wch: number): number => Math.trunc(((256 * (wch + 0.83203125) + 18) / 256) * 7)
-export const SHEET_PX = WIDTHS.reduce((a, w) => a + colPx(w), 0)
+const pxOf = (widths: number[]): number => widths.reduce((a, w) => a + colPx(w), 0)
+export const SHEET_PX = pxOf(WIDTHS)
+const sheetPx = (line: number): number => pxOf(columnsOf(line, WIDTHS))
 export const BANNER_PX = 90, CARD_GAP_PX = 10, CARD_H_PX = 112, CARD_TITLE_PX = 26, LOGO_PX = 70, LOGO_INSET_PX = 14
 
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -125,9 +110,9 @@ function shape(name: string, prst: 'rect' | 'roundRect', b: Box, o: { fill?: str
 }
 
 /** A group stretched over whole cells (column A to the end of J, rows r0 to r1), so it always matches the table width; children use pixel offsets of a w x h design. */
-function group(name: string, r0: number, r1: number, w: number, h: number, children: string): string {
+function group(name: string, r0: number, r1: number, w: number, h: number, children: string, cols = WIDTHS.length): string {
   const ext = `<a:off x="0" y="0"/><a:ext cx="${w * PX}" cy="${h * PX}"/><a:chOff x="0" y="0"/><a:chExt cx="${w * PX}" cy="${h * PX}"/>`
-  return `<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r0}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>10</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r1}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="${shapeId++}" name="${name}"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm>${ext}</a:xfrm></xdr:grpSpPr>${children}</xdr:grpSp><xdr:clientData/></xdr:twoCellAnchor>`
+  return `<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r0}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>${cols}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r1}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="${shapeId++}" name="${name}"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm>${ext}</a:xfrm></xdr:grpSpPr>${children}</xdr:grpSp><xdr:clientData/></xdr:twoCellAnchor>`
 }
 
 /** The logo: a rounded white square and the picture inside it, anchored by pixels from A1 so they keep their 1:1 shape. */
@@ -142,13 +127,13 @@ function logoAnchors(withLogo: boolean): string {
 
 /** Banner: rounded green bar with the title and the date box on the right (the logo is drawn on top, see logoAnchors). */
 function bannerGroup(line: number, date: string): string {
-  const W = SHEET_PX, H = BANNER_PX
+  const W = sheetPx(line), H = BANNER_PX
   const dateText = new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
   const dw = 210, dx = W - LOGO_INSET_PX - dw
   return group('Banner', 0, 3, W, H,
-    shape('Banner bar', 'roundRect', { x: 0, y: 0, w: W, h: H }, { fill: GREEN, adj: 14000, text: `CIRA ${line} - MEDICAL REP DAILY PERFORMANCE`, sz: 1800 }) +
+    shape('Banner bar', 'roundRect', { x: 0, y: 0, w: W, h: H }, { fill: GREEN, adj: 14000, text: `${lineName(line).toUpperCase()} - MEDICAL REP DAILY PERFORMANCE`, sz: 1800 }) +
     shape('Date label', 'rect', { x: dx, y: 12, w: dw, h: 20 }, { text: 'Date', sz: 1000 }) +
-    shape('Date box', 'rect', { x: dx, y: 34, w: dw, h: 30 }, { fill: 'FFFFFF', line: '000000', lineW: 19050, text: dateText, sz: 1100, color: '000000', bold: false }))
+    shape('Date box', 'rect', { x: dx, y: 34, w: dw, h: 30 }, { fill: 'FFFFFF', line: '000000', lineW: 19050, text: dateText, sz: 1100, color: '000000', bold: false }), columnsOf(line, WIDTHS).length)
 }
 
 const CARD_DEFS: { label: string; color: string; value: (c: Cards) => string; sz?: number }[] = [
@@ -164,11 +149,13 @@ const CARD_DEFS: { label: string; color: string; value: (c: Cards) => string; sz
 ]
 
 /** Nine equal cards across the full sheet width: coloured title bar, white rounded box with the number, grey shadow. */
-function cardsGroup(c: Cards): string {
-  const n = CARD_DEFS.length
-  const cw = (SHEET_PX - (n - 1) * CARD_GAP_PX) / n
+function cardsGroup(c: Cards, line: number): string {
+  const defs = CARD_DEFS.filter((k) => line !== PHARMACY_LINE || k.label !== 'AVG. PM CALL RATE')
+  const width = sheetPx(line)
+  const n = defs.length
+  const cw = (width - (n - 1) * CARD_GAP_PX) / n
   const shadow = 3, title = CARD_TITLE_PX
-  const parts = CARD_DEFS.map((k, i) => {
+  const parts = defs.map((k, i) => {
     const x = i * (cw + CARD_GAP_PX)
     const w = cw - shadow
     return (
@@ -177,13 +164,13 @@ function cardsGroup(c: Cards): string {
       shape(`${k.label} title`, 'rect', { x, y: 0, w, h: title }, { fill: k.color, text: k.label, sz: k.sz ?? 850 })
     )
   })
-  return group('KPI cards', 4, 7, SHEET_PX, CARD_H_PX, parts.join(''))
+  return group('KPI cards', 4, 7, width, CARD_H_PX, parts.join(''), columnsOf(line, WIDTHS).length)
 }
 
 /** Banner and cards in one drawing (the logo picture is inside the banner group). */
 const drawingXml = (line: number, date: string, c: Cards, withLogo: boolean) => {
   shapeId = 10
-  return `${XML_HEAD}<xdr:wsDr ${NS_DRAWING}>${bannerGroup(line, date)}${logoAnchors(withLogo)}${cardsGroup(c)}</xdr:wsDr>`
+  return `${XML_HEAD}<xdr:wsDr ${NS_DRAWING}>${bannerGroup(line, date)}${logoAnchors(withLogo)}${cardsGroup(c, line)}</xdr:wsDr>`
 }
 
 /** Hide gridlines, landscape fit-to-width, and point the sheet at its drawing (the logo). */
@@ -205,14 +192,13 @@ export function patchSheetXml(xml: string, withDrawing: boolean): string {
 }
 
 /** The .xlsx file as bytes; `logo` is the PNG for the top-left corner (null = no picture). */
-export async function buildDailyWorkbook(date: string, sheets: DailySheetInput[], logo: ArrayBuffer | null, pharmacy: PharmacyRow[] = []): Promise<Uint8Array> {
+export async function buildDailyWorkbook(date: string, sheets: DailySheetInput[], logo: ArrayBuffer | null): Promise<Uint8Array> {
   const [mod, fflate] = await Promise.all([import('xlsx-js-style'), import('fflate')])
   const { unzipSync, zipSync, strToU8, strFromU8 } = fflate
   const XLSX = mod.default ?? (mod as unknown as typeof mod.default)
   const wb = XLSX.utils.book_new()
-  const grids = sheets.map(buildDailySheet)
-  if (pharmacy.length > 0) grids.push(buildPharmacySheet(date, pharmacy))
-  for (const g of grids) {
+  for (const input of sheets) {
+    const g = buildDailySheet(input)
     const ws: Record<string, unknown> = {}
     g.cells.forEach((row, r) =>
       row.forEach((cell, c) => {
@@ -237,13 +223,11 @@ export async function buildDailyWorkbook(date: string, sheets: DailySheetInput[]
     files['xl/media/cira-logo.png'] = new Uint8Array(logo)
     if (!/Extension="png"/.test(types)) types = types.replace('<Override', '<Default Extension="png" ContentType="image/png"/><Override')
   }
-  grids.forEach((_, i) => {
-    const input = sheets[i] // undefined for the Pharmacy Line sheet: logo only
+  sheets.forEach((input, i) => {
     const n = i + 1
     const path = `xl/worksheets/sheet${n}.xml`
     files[path] = strToU8(patchSheetXml(strFromU8(files[path]), true))
-    shapeId = 10
-    files[`xl/drawings/drawing${n}.xml`] = strToU8(input ? drawingXml(input.line, date, computeCards(input.rows), withLogo) : `${XML_HEAD}<xdr:wsDr ${NS_DRAWING}>${logoAnchors(withLogo)}</xdr:wsDr>`)
+    files[`xl/drawings/drawing${n}.xml`] = strToU8(drawingXml(input.line, date, computeCards(input.rows), withLogo))
     if (withLogo) files[`xl/drawings/_rels/drawing${n}.xml.rels`] = strToU8(`${XML_HEAD}<Relationships ${RELS_NS}><Relationship Id="rId1" Type="${REL}/image" Target="../media/cira-logo.png"/></Relationships>`)
     files[`xl/worksheets/_rels/sheet${n}.xml.rels`] = strToU8(`${XML_HEAD}<Relationships ${RELS_NS}><Relationship Id="rId1" Type="${REL}/drawing" Target="../drawings/drawing${n}.xml"/></Relationships>`)
     types = types.replace('</Types>', `<Override PartName="/xl/drawings/drawing${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>`)
@@ -252,9 +236,9 @@ export async function buildDailyWorkbook(date: string, sheets: DailySheetInput[]
   return zipSync(files)
 }
 
-export async function downloadDailyWorkbook(date: string, sheets: DailySheetInput[], logoUrl: string, pharmacy: PharmacyRow[] = []): Promise<void> {
+export async function downloadDailyWorkbook(date: string, sheets: DailySheetInput[], logoUrl: string): Promise<void> {
   const logo = await fetch(logoUrl).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)
-  const bytes = await buildDailyWorkbook(date, sheets, logo, pharmacy)
+  const bytes = await buildDailyWorkbook(date, sheets, logo)
   const blob = new Blob([bytes as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)

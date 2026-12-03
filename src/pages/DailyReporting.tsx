@@ -8,7 +8,7 @@ import { Card, Input } from '../components/ui/misc'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/overlay'
 import { downloadDailyWorkbook } from '../features/daily/dailyExport'
 import {
-  NOT_IN_SYSTEM, NO_PHARMACY, PHARMACY_LINE, buildPharmacyRows, lineName, totalVisits, type PharmacyRow, STATUS_COLORS, buildLineRows, commentKey, computeCards, defaultComment, detectFile, flagConflicts, fmtAvg, fmtNum, normName, parseReportRows, unseenProspection, yesterdayIso,
+  NOT_IN_SYSTEM, NO_PHARMACY, PHARMACY_LINE, buildPharmacyLineRows, lineName, STATUS_COLORS, buildLineRows, commentKey, computeCards, defaultComment, detectFile, flagConflicts, fmtAvg, fmtNum, normName, parseReportRows, unseenProspection, yesterdayIso,
   type DailyRow, type FileRep, type ParsedFile, type Shift,
 } from '../features/daily/dailyMath'
 import { useAsync } from '../features/dashboard/useAsync'
@@ -177,22 +177,23 @@ function LineView({ line, date, rows, comment, setComment }: {
 }) {
   const c = computeCards(rows)
   const missing = rows.filter((r) => !r.inSystem).length
+  const pharmaOnly = line === PHARMACY_LINE
   return (
     <div>
       <div className="flex h-[90px] items-center gap-3 rounded-2xl px-[14px] text-white" style={{ background: GREEN }}>
         <img src={LOGO} alt="" className="h-[70px] w-[70px] shrink-0 rounded-xl bg-white object-contain p-[5px]" />
-        <h2 className="flex flex-1 items-center justify-center text-center text-lg font-bold">CIRA {line} - MEDICAL REP DAILY PERFORMANCE</h2>
+        <h2 className="flex flex-1 items-center justify-center text-center text-lg font-bold">{lineName(line).toUpperCase()} - MEDICAL REP DAILY PERFORMANCE</h2>
         <div className="shrink-0 text-center">
           <div className="text-[10px] font-bold">Date</div>
           <div className="border-2 border-black bg-white px-3 py-1 text-sm text-black">{format(parseISO(date), 'EEEE, MMMM d, yyyy')}</div>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-[10px] bg-[#C5E0B3] py-4 sm:grid-cols-3 lg:grid-cols-9">
+      <div className={'grid grid-cols-2 gap-[10px] bg-[#C5E0B3] py-4 sm:grid-cols-3 ' + (pharmaOnly ? 'lg:grid-cols-8' : 'lg:grid-cols-9')}>
         <StatCard label="ACTIVE REPS" value={String(c.active)} color="#2E8B57" />
         <StatCard label="REPORTED DAY" value={String(c.reported)} color="#2E8B57" />
         <StatCard label="UNREPORTED DAY" value={String(c.unreported)} color="#C00000" />
         <StatCard label="FOLLOW UP REQ." value={String(c.followUp)} color="#ED7D31" />
-        <StatCard label="AVG. PM CALL RATE" value={fmtAvg(c.avgPm)} color="#4A90A4" />
+        {!pharmaOnly && <StatCard label="AVG. PM CALL RATE" value={fmtAvg(c.avgPm)} color="#4A90A4" />}
         <StatCard label="AVG. PHARMACIES C. RATE" value={c.noPharmacy ? NO_PHARMACY : fmtAvg(c.avgPharmacy)} color="#339933" />
         <StatCard label="TOTAL VACATIONS" value={String(c.vacations)} color="#C0392B" />
         <StatCard label="TOTAL OFFICE WORK" value={String(c.office)} color="#339933" />
@@ -207,7 +208,7 @@ function LineView({ line, date, rows, comment, setComment }: {
         <table className="w-full min-w-[960px] border-collapse text-sm">
           <thead>
             <tr className="text-white" style={{ background: GREEN }}>
-              {['District Manager', 'Medical Rep', 'Status', 'Reporting Status', 'PM Visits', 'Pharmacy Visits', 'Vacations', 'Office Work', 'Activities', 'Comment'].map((h) => (
+              {['District Manager', 'Medical Rep', 'Status', 'Reporting Status', 'PM Visits', 'Pharmacy Visits', 'Vacations', 'Office Work', 'Activities', 'Comment'].filter((h) => !pharmaOnly || h !== 'PM Visits').map((h) => (
                 <th key={h} className="border border-black px-2 py-1.5 text-center font-normal">{h}</th>
               ))}
             </tr>
@@ -229,7 +230,7 @@ function LineView({ line, date, rows, comment, setComment }: {
                       : <span className="inline-flex items-center gap-1 font-medium"><AlertTriangle className="h-3.5 w-3.5" aria-hidden />{NOT_IN_SYSTEM}</span>}
                   </td>
                   <td className={cn(cell, 'text-center')} style={{ background: `#${col.bg}`, color: `#${col.fg}` }}>{r.reporting}</td>
-                  <td className={num}>{fmtNum(r.pm)}</td>
+                  {!pharmaOnly && <td className={num}>{fmtNum(r.pm)}</td>}
                   <td className={num}>{r.pharmacy === null ? <span className="text-xs">{NO_PHARMACY}</span> : fmtNum(r.pharmacy)}</td>
                   <td className={num}>{fmtNum(r.vacations)}</td>
                   <td className={num}>{fmtNum(r.office)}</td>
@@ -246,41 +247,6 @@ function LineView({ line, date, rows, comment, setComment }: {
                 </tr>
               )
             })}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  )
-}
-
-/* ------------------------------ Pharmacy Line ------------------------------ */
-function PharmacyView({ date, rows }: { date: string; rows: PharmacyRow[] }) {
-  const cell = 'border border-black/60 px-2 py-1'
-  return (
-    <div className="max-w-3xl space-y-4">
-      <div className="flex min-h-[90px] flex-wrap items-center gap-3 rounded-2xl px-[14px] py-2 text-white" style={{ background: GREEN }}>
-        <img src={LOGO} alt="" className="h-[70px] w-[70px] shrink-0 rounded-xl bg-white object-contain p-[5px]" />
-        <h2 className="flex flex-1 items-center justify-center text-center text-lg font-bold">PHARMACY LINE - DAILY PERFORMANCE</h2>
-        <div className="shrink-0 text-center text-sm">{format(parseISO(date), 'EEEE, MMMM d, yyyy')}</div>
-      </div>
-      <div className="overflow-x-auto rounded-card border-2 border-black bg-card">
-        <table className="w-full border-collapse text-sm">
-          <thead>
-            <tr className="text-white" style={{ background: GREEN }}>
-              {['Medical Rep', 'Pharmacy Visits'].map((h) => <th key={h} className="border border-black px-2 py-1.5 text-center font-normal">{h}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.norm}>
-                <td className={cell}>{r.rep}</td>
-                <td className={cn(cell, 'tnum text-center')}>{fmtNum(r.visits)}</td>
-              </tr>
-            ))}
-            <tr className="bg-[#C5E0B3] font-bold text-black">
-              <td className={cell}>Total ({rows.length} reps)</td>
-              <td className={cn(cell, 'tnum text-center')}>{fmtNum(totalVisits(rows))}</td>
-            </tr>
           </tbody>
         </table>
       </div>
@@ -324,10 +290,10 @@ export default function DailyReporting() {
       const hasPh = files.some((f) => f.line === l && f.shift === 'PHARMA')
       if (pm.length + ph.length > 0) out.set(l, buildLineRows(l, pm, hasPh ? ph : null, reps.data ?? [], prosSet))
     }
+    const pharmaLine = merge(files.filter((f) => f.line === PHARMACY_LINE))
+    if (pharmaLine.length > 0) out.set(PHARMACY_LINE, buildPharmacyLineRows(pharmaLine, reps.data ?? [], prosSet))
     return out
   }, [files, reps.data, prosSet])
-
-  const pharmacyRows = useMemo(() => buildPharmacyRows(merge(files.filter((f) => f.line === PHARMACY_LINE))), [files])
 
   const comment = (k: string, r: DailyRow) => edited[k] ?? readComment(k) ?? defaultComment(r)
   const setComment = (k: string, v: string) => {
@@ -338,11 +304,11 @@ export default function DailyReporting() {
   const download = async () => {
     setBusy(true)
     try {
-      const sheets = LINES.map((l) => {
+      const sheets = ALL_LINES.filter((l) => l !== PHARMACY_LINE || byLine.has(l)).map((l) => {
         const rows = byLine.get(l) ?? []
         return { line: l, rows, comments: Object.fromEntries(rows.map((r) => [r.key, comment(commentKey(date, l, r.norm), r)])) }
       })
-      await downloadDailyWorkbook(date, sheets, LOGO, pharmacyRows)
+      await downloadDailyWorkbook(date, sheets, LOGO)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Export failed')
     } finally {
@@ -368,7 +334,7 @@ export default function DailyReporting() {
               <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className="h-8 rounded-control border bg-card px-2 text-sm" />
             </label>
             <ProspectionDialog saved={prosNames} suggestions={suggestions} unseen={unseen} onSaved={setProsSaved} />
-            <Button onClick={() => void download()} disabled={busy || (byLine.size === 0 && pharmacyRows.length === 0)}><Download className="h-4 w-4" aria-hidden /> Download Excel</Button>
+            <Button onClick={() => void download()} disabled={busy || byLine.size === 0}><Download className="h-4 w-4" aria-hidden /> Download Excel</Button>
           </>
         }
       />
@@ -398,25 +364,21 @@ export default function DailyReporting() {
             className={cn('rounded-control border px-4 py-1.5 text-sm font-medium', line === l ? 'border-transparent text-white' : 'bg-card hover:bg-muted')}
             style={line === l ? { background: GREEN } : undefined}
           >
-            {lineName(l)}{(l === PHARMACY_LINE ? pharmacyRows.length > 0 : byLine.has(l)) ? '' : ' (no files)'}
+            {lineName(l)}{byLine.has(l) ? '' : ' (no files)'}
           </button>
         ))}
       </div>
-      {line === PHARMACY_LINE ? (
-        pharmacyRows.length > 0
-          ? <PharmacyView date={date} rows={pharmacyRows} />
-          : <Card className="p-8 text-center text-sm text-muted-foreground">Upload the Pharmacy Line file to see its report.</Card>
+      {line !== PHARMACY_LINE && (
+        <p className="text-sm text-muted-foreground" data-testid="line-status">
+          PM file: {fileStatus(files, line, 'PM')} / Pharmacy file: {fileStatus(files, line, 'PHARMA')}
+        </p>
+      )}
+      {rows ? (
+        <LineView line={line} date={date} rows={rows} comment={comment} setComment={setComment} />
       ) : (
-        <>
-          <p className="text-sm text-muted-foreground" data-testid="line-status">
-            PM file: {fileStatus(files, line, 'PM')} / Pharmacy file: {fileStatus(files, line, 'PHARMA')}
-          </p>
-          {rows ? (
-            <LineView line={line} date={date} rows={rows} comment={comment} setComment={setComment} />
-          ) : (
-            <Card className="p-8 text-center text-sm text-muted-foreground">Upload the PM and Pharmacy files for CIRA {line} to see its report.</Card>
-          )}
-        </>
+        <Card className="p-8 text-center text-sm text-muted-foreground">
+          {line === PHARMACY_LINE ? 'Upload the Pharmacy Line file to see its report.' : `Upload the PM and Pharmacy files for CIRA ${line} to see its report.`}
+        </Card>
       )}
     </div>
   )

@@ -29,12 +29,13 @@ t('a missing or renamed header gives a clear error naming the header and the fil
   const old = HEADERS.filter((h) => h !== 'Office Work')
   assert.throws(() => d.parseReportRows([[], old, []], 'x.xlsx'), /"office work"/)
 })
-t('Pharmacy Line file: detected from its A row, rep name + pharmacy visits only', () => {
+t('Pharmacy Line file: detected from its A row, same rows and cards as a CIRA line', () => {
   const p = d.parseReportRows([...HEAD, row('T', '', 'Zed', 0, 0, 0, 12, 15), row('D', 'Pharmacy Line Nonpromoted', 'Vacant', 0, 0, 0, 0), row('T', '', 'Ann', 0, 0, 0, 9, 15), row('A', 'Area Pharmacy Line', 'Vacant', 0, 0, 0, 0)])
   assert.deepEqual(d.detectFile('SOP_2026_3.xlsx', p), { shift: 'PHARMA', line: d.PHARMACY_LINE, needsChoice: false })
-  const rows = d.buildPharmacyRows(p.reps)
-  assert.deepEqual(rows.map((r) => [r.rep, r.visits]), [['Ann', 9], ['Zed', 12]])
-  assert.equal(d.totalVisits(rows), 21)
+  const rows = d.buildPharmacyLineRows([...p.reps, { name: 'Bob', norm: 'bob', visits: 0, vacations: 0, office: 1, activities: 0 }], [])
+  assert.deepEqual(rows.map((r) => [r.rep, r.pharmacy, r.office, r.reporting]), [['Ann', 9, 0, 'Reported Day'], ['Bob', 0, 1, 'Reported Day'], ['Zed', 12, 0, 'Reported Day']])
+  const c = d.computeCards(rows)
+  assert.equal(c.office, 1); assert.equal(c.avgPharmacy, 10.5)
 })
 t('type from the median target: >= 8 PM, <= 6 Pharmacy, in between not decided', () => {
   const med = (targets) => d.parseReportRows([...HEAD, ...targets.map((x, i) => row('T', '', 'R' + i, 0, 0, 0, 1, x))]).medianTarget
