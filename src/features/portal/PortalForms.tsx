@@ -3,7 +3,7 @@ import { Loader2, Search, X } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/misc'
 import { myDoctors, saveItem, type Lookups, type MyDoctor, type PortalMe, type PortalRequest } from './api'
-import { AM_PREFIXES, POLY_PREFIXES, addressProblem, cleanName, composeAccountName, fieldMap, nameProblem, phoneProblem } from './portalLogic'
+import { AM_PREFIXES, POLY_PREFIXES, addressProblem, cleanName, fieldMap, nameProblem, phoneProblem } from './portalLogic'
 
 export const selectCls = 'h-10 w-full rounded-control border bg-card px-3 text-sm disabled:opacity-50'
 
@@ -271,11 +271,10 @@ export function GroupForm({ me, lookups, accountType, item, onSaved, onClose }: 
   const [notes, setNotes] = useState(item?.notes ?? '')
   const [docs, setDocs] = useState<DocDraft[]>(item
     ? [{ mode: item.entry_mode ?? 'name', n: item.entry_mode === 'clinic' ? '' : item.doctor_name ?? '', sp: item.speciality ?? '', ph: item.phone ?? '', cl: item.class ?? '' }]
-    : [blankDoc(), blankDoc()])
+    : [blankDoc()])
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const bricks = me.territories?.find((t) => t.name === terr)?.bricks ?? []
-  const ar = (sp: string) => lookups.clinic_specialities.find((x) => x.name === sp)?.ar ?? ''
   const setDoc = (i: number, patch: Partial<DocDraft>) => setDocs((p) => p.map((d, j) => (j === i ? { ...d, ...patch } : d)))
   const mode = (d: DocDraft) => (poly ? 'name' : d.mode)
   const filled = (d: DocDraft) => (mode(d) === 'name' ? d.n.trim() !== '' : d.sp !== '')
@@ -343,7 +342,12 @@ export function GroupForm({ me, lookups, accountType, item, onSaved, onClose }: 
       </div>
       {docs.map((d, i) => (
         <div key={i} className="space-y-3 rounded-card border p-3">
-          <div className="text-sm font-medium">Doctor {i + 1}{i > 0 && <span className="font-normal text-muted-foreground"> (optional)</span>}</div>
+          <div className="flex items-center justify-between">
+            <div className="text-sm font-medium">Doctor {i + 1}</div>
+            {docs.length > 1 && !item && (
+              <button type="button" className="text-xs text-danger hover:underline" onClick={() => setDocs((p) => p.filter((_, j) => j !== i))}>Remove</button>
+            )}
+          </div>
           {!poly && (
             <div className="flex gap-1">
               {([['name', 'I have the doctor name'], ['clinic', 'No name — register the clinic']] as const).map(([k, l]) => (
@@ -363,12 +367,6 @@ export function GroupForm({ me, lookups, accountType, item, onSaved, onClose }: 
               </select>
             </Field>
           )}
-          {filled(d) && base.trim() && (
-            <div className="rounded-control bg-muted px-3 py-2 text-xs">
-              Saved as: <span className="font-medium">{composeAccountName(accountType, prefix, base, mode(d), ar(d.sp))}</span>
-              {mode(d) === 'name' && <> · Dr. {cleanName(d.n)}</>}
-            </div>
-          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Phone" hint="Optional"><Input inputMode="tel" value={d.ph} onChange={(e) => setDoc(i, { ph: e.target.value })} /></Field>
             <Field label="Class" hint="Optional">
@@ -379,6 +377,12 @@ export function GroupForm({ me, lookups, accountType, item, onSaved, onClose }: 
           </div>
         </div>
       ))}
+      {!item && (
+        <button type="button" onClick={() => setDocs((p) => [...p, blankDoc()])}
+          className="w-full rounded-control border-2 border-dashed border-primary/60 bg-accent py-2.5 text-sm font-medium text-accent-foreground hover:bg-accent/70">
+          + Add doctor
+        </button>
+      )}
       <Field label="Notes" hint="Optional"><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       <Err t={err} />
       <Button type="submit" variant="primary" className="w-full" disabled={busy}>
