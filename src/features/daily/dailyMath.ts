@@ -6,7 +6,7 @@
 /** A rep with fewer PM visits than this (and no vacation / office work / activity) needs a follow-up. */
 export const FOLLOW_UP_BELOW = 6
 
-export type Shift = 'PM' | 'PHARMA'
+export type Shift = 'PM' | 'PHARMA' | 'AM'
 export type ReportingStatus = 'Reported Day' | 'Unreported Day' | 'Follow Up Required'
 /** The Pharmacy Line is its own team (pharmacies only, no doctors): shown as a 4th line with rep name + pharmacy visits. */
 export const PHARMACY_LINE = 4
@@ -31,7 +31,7 @@ const numOf = (v: unknown): number => {
 }
 
 /* ------------------------------ reading a CRM file ------------------------------ */
-export interface FileRep { name: string; norm: string; visits: number; vacations: number; office: number; activities: number }
+export interface FileRep { name: string; norm: string; visits: number; vacations: number; office: number; activities: number; /** "Missing Days" column (read for the AM file) */ missing: number }
 export interface ParsedFile {
   reps: FileRep[]
   /** Line from the last "A" row whose Territory Name is exactly CIRA 1 / 2 / 3; without one, PHARMACY_LINE for an "... Pharmacy Line" A row. */
@@ -64,7 +64,7 @@ export function parseReportRows(rows: unknown[][], fileName = 'the file'): Parse
   }
   const at = (k: string) => col.get(k) as number
   const iEmp = at('employee'), iVac = at('vacations'), iOff = at('office work'), iAct = at('activities'), iVis = at('actual visits')
-  const iTerr = col.get('territory name'), iTarget = col.get('daily visits target')
+  const iTerr = col.get('territory name'), iTarget = col.get('daily visits target'), iMis = col.get('missing days')
 
   const byNorm = new Map<string, FileRep>()
   const targets: number[] = []
@@ -85,20 +85,20 @@ export function parseReportRows(rows: unknown[][], fileName = 'the file'): Parse
     if (target > 0) targets.push(target)
     const norm = normName(name)
     const prev = byNorm.get(norm)
-    const rep = { name, norm, visits: numOf(r[iVis]), vacations: numOf(r[iVac]), office: numOf(r[iOff]), activities: numOf(r[iAct]) }
+    const rep = { name, norm, visits: numOf(r[iVis]), vacations: numOf(r[iVac]), office: numOf(r[iOff]), activities: numOf(r[iAct]), missing: iMis === undefined ? 0 : numOf(r[iMis]) }
     if (prev) {
-      prev.visits += rep.visits; prev.vacations += rep.vacations; prev.office += rep.office; prev.activities += rep.activities
+      prev.missing += rep.missing; prev.visits += rep.visits; prev.vacations += rep.vacations; prev.office += rep.office; prev.activities += rep.activities
     } else byNorm.set(norm, rep)
   }
   return { reps: [...byNorm.values()], lineFromRows: lineFromRows ?? (pharmacyLine ? PHARMACY_LINE : null), medianTarget: median(targets) }
 }
 
-/** "PHARMA" in the name = Pharmacy, "PM" = PM; the line digit sits just before the extension. Null = not recognised. */
+/** "PHARMA" in the name = Pharmacy, "PM" = PM, "AM" = AM; the line digit sits just before the extension. Null = not recognised. */
 export function detectFromName(fileName: string): { shift: Shift | null; line: number | null } {
   // drop the " (1)" a browser adds to a re-downloaded copy
   const base = (fileName.split(/[\\/]/).pop() ?? fileName).replace(/\s*\(\d+\)(?=\.[^.]*$)/, '')
   const up = base.toUpperCase()
-  const shift: Shift | null = up.includes('PHARMA') ? 'PHARMA' : /(^|[^A-Z])PM([^A-Z]|$)/.test(up) ? 'PM' : null
+  const shift: Shift | null = up.includes('PHARMA') ? 'PHARMA' : /(^|[^A-Z])PM([^A-Z]|$)/.test(up) ? 'PM' : /(^|[^A-Z])AM([^A-Z]|$)/.test(up) ? 'AM' : null
   const m = /(?:^|[^0-9])([123])(?=[^0-9]*\.[^.]*$)/.exec(base)
   return { shift, line: m ? Number(m[1]) : null }
 }
@@ -158,14 +158,15 @@ export interface DailyRow {
   rep: string; norm: string; districtManager: string; status: string; inSystem: boolean
   /** In the Prospection Phase list: always Reported Day, comment pre-filled. */
   prospection: boolean
-  reporting: ReportingStatus; pm: number; /** null = the line has no Pharmacy file */ pharmacy: number | null; vacations: number; office: number; activities: number
+  reporting: ReportingStatus; pm: number; /** null = the line has no Pharmacy file */ pharmacy: number | null; /** AM "Missing Days" from the AM file; null = the line has no AM file */ amMissing: number | null; vacations: number; office: number; activities: number
 }
 
 export const PROSPECTION_COMMENT = 'Prospection Phase'
 
 /** One line: PM file (+ Pharmacy file) joined by normalised name, matched to the system, sorted by manager then rep. `prospection` = normalised names of the Prospection Phase list. */
-export function buildLineRows(line: number, pm: FileRep[], pharmacy: FileRep[] | null, sys: SystemRep[], prospection: ReadonlySet<string> = new Set()): DailyRow[] {
+export function buildLineRows(line: number, pm: FileRep[], pharmacy: FileRep[] | null, sys: SystemRep[], prospection: ReadonlySet<string> = new Set(), am: FileRep[] | null = null): DailyRow[] {
   const ph = new Map((pharmacy ?? []).map((r) => [r.norm, r]))
+  const amBy = new Map((am ?? []).map((r) => [r.norm, r]))
   const seen = new Set<string>()
   const rows: DailyRow[] = []
   const add = (name: string, norm: string, p: FileRep | undefined, h: FileRep | undefined) => {
@@ -177,7 +178,7 @@ export function buildLineRows(line: number, pm: FileRep[], pharmacy: FileRep[] |
       key: `${line}|${norm}`, rep: name, norm,
       districtManager: s ? (s.district_manager?.trim() || UNASSIGNED) : UNASSIGNED,
       status: s ? s.status : NOT_IN_SYSTEM, inSystem: s !== null,
-      prospection: pros, reporting: pros ? 'Reported Day' : reportingStatus(visits, vac, off, act), pm: visits, pharmacy: pharmacy === null ? null : (h?.visits ?? 0), vacations: vac, office: off, activities: act,
+      prospection: pros, reporting: pros ? 'Reported Day' : reportingStatus(visits, vac, off, act), pm: visits, pharmacy: pharmacy === null ? null : (h?.visits ?? 0), amMissing: am === null ? null : pros ? 0 : (amBy.get(norm)?.missing ?? 0), vacations: vac, office: off, activities: act,
     })
   }
   for (const p of pm) add(p.name, p.norm, p, ph.get(p.norm))
@@ -195,6 +196,8 @@ export const buildPharmacyLineRows = (reps: FileRep[], sys: SystemRep[], prospec
 /* ------------------------------ cards ------------------------------ */
 export interface Cards {
   active: number; reported: number; unreported: number; followUp: number
+  /** Reps whose AM "Missing Days" is above 0; null = no AM file. */
+  unreportedAm: number | null
   avgPm: number | null; avgPharmacy: number | null
   /** The line has no Pharmacy file: show "No pharmacy file" instead of a number. */
   noPharmacy: boolean
@@ -211,6 +214,7 @@ export function computeCards(rows: DailyRow[]): Cards {
   const W = nRep - V - O - A + nUn + nFol
   return {
     active: nRep + nUn + nFol, reported: nRep + nFol, unreported: nUn, followUp: nFol,
+    unreportedAm: rows.length > 0 && rows.every((r) => r.amMissing === null) ? null : rows.filter((r) => (r.amMissing ?? 0) > 0).length,
     avgPm: W > 0 ? sum((r) => r.pm) / W : null, avgPharmacy: W > 0 ? sum((r) => r.pharmacy ?? 0) / W : null, noPharmacy: rows.length > 0 && rows.every((r) => r.pharmacy === null),
     vacations: V, office: O, activities: A, working: W,
   }
@@ -220,6 +224,7 @@ export function computeCards(rows: DailyRow[]): Cards {
 export const fmtAvg = (v: number | null): string => (v === null ? '—' : v.toFixed(1))
 /** Visits can be half days (0.5): show them as they are. */
 export const NO_PHARMACY = 'No pharmacy file'
+export const NO_AM = 'No AM file'
 export const fmtNum = (v: number): string => String(Math.round(v * 100) / 100)
 
 export const STATUS_COLORS: Record<ReportingStatus, { bg: string; fg: string }> = {
@@ -243,4 +248,25 @@ export const commentKey = (date: string, line: number, norm: string): string => 
 export function yesterdayIso(now: Date = new Date()): string {
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+export interface CardDef { label: string; color: string; value: string; sz?: number }
+/**
+ * The KPI cards of a line, in order. CIRA lines: Unreported PM (red) and Unreported AM replace Reported / Unreported Day.
+ * The Pharmacy Line has no AM file and no PM visits, so it keeps Reported Day / Unreported Day.
+ */
+export function cardDefs(c: Cards, line: number): CardDef[] {
+  const pharma = line === PHARMACY_LINE
+  return [
+    { label: 'ACTIVE REPS', color: '2E8B57', value: String(c.active) },
+    ...(pharma
+      ? [{ label: 'REPORTED DAY', color: '2E8B57', value: String(c.reported) }, { label: 'UNREPORTED DAY', color: 'C00000', value: String(c.unreported) }]
+      : [{ label: 'UNREPORTED PM', color: 'C00000', value: String(c.unreported) }, { label: 'UNREPORTED AM', color: 'C00000', value: c.unreportedAm === null ? NO_AM : String(c.unreportedAm)}]),
+    { label: 'FOLLOW UP REQ.', color: 'ED7D31', value: String(c.followUp) },
+    ...(pharma ? [] : [{ label: 'AVG. PM CALL RATE', color: '4A90A4', value: fmtAvg(c.avgPm) }]),
+    { label: 'AVG. PHARMACIES C. RATE', color: '339933', value: c.noPharmacy ? NO_PHARMACY : fmtAvg(c.avgPharmacy), sz: 750 },
+    { label: 'TOTAL VACATIONS', color: 'C0392B', value: String(c.vacations) },
+    { label: 'TOTAL OFFICE WORK', color: '339933', value: String(c.office) },
+    { label: 'TOTAL ACTIVITIES', color: '4A90A4', value: String(c.activities) },
+  ]
 }

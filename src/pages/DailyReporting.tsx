@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogTrigger } from '../components/ui/overlay'
 import { buildDailyEmail } from '../features/daily/dailyEmail'
 import { downloadDailyWorkbook } from '../features/daily/dailyExport'
 import {
-  NOT_IN_SYSTEM, NO_PHARMACY, PHARMACY_LINE, buildPharmacyLineRows, lineName, STATUS_COLORS, buildLineRows, commentKey, computeCards, defaultComment, detectFile, flagConflicts, fmtAvg, fmtNum, normName, parseReportRows, unseenProspection, yesterdayIso,
+  NOT_IN_SYSTEM, NO_AM, NO_PHARMACY, PHARMACY_LINE, cardDefs, buildPharmacyLineRows, lineName, STATUS_COLORS, buildLineRows, commentKey, computeCards, defaultComment, detectFile, flagConflicts, fmtNum, normName, parseReportRows, unseenProspection, yesterdayIso,
   type DailyRow, type FileRep, type ParsedFile, type Shift,
 } from '../features/daily/dailyMath'
 import { useAsync } from '../features/dashboard/useAsync'
@@ -38,7 +38,7 @@ async function readFile(file: File): Promise<LoadedFile> {
 
 const merge = (files: LoadedFile[]): FileRep[] => files.flatMap((f) => f.parsed.reps)
 
-/** "loaded (N reps)" or "missing" for the PM / Pharmacy file of one line. */
+/** "loaded (N reps)" or "missing" for the PM / Pharmacy / AM file of one line. */
 const fileStatus = (files: LoadedFile[], line: number, shift: Shift): string => {
   const f = files.filter((x) => x.line === line && x.shift === shift)
   return f.length === 0 ? 'missing' : `loaded (${f.reduce((a, x) => a + x.parsed.reps.length, 0)} reps)`
@@ -133,7 +133,7 @@ function UploadZone({ files, onFiles, onChange, onRemove }: {
       >
         <Upload className="h-5 w-5 text-muted-foreground" aria-hidden />
         <p className="text-sm font-medium">Drop the CRM Daily Report files here, or click to choose</p>
-        <p className="text-xs text-muted-foreground">PM and Pharmacy files for CIRA 1, 2 and 3, plus the Pharmacy Line file; the type and line are detected from the content. Nothing is uploaded — files are read in this browser only.</p>
+        <p className="text-xs text-muted-foreground">PM, Pharmacy and AM files for CIRA 1, 2 and 3 (only the Missing Days column is read from the AM file), plus the Pharmacy Line file; the line is detected from the content. Name the AM file with "AM" or choose its type by hand. Nothing is uploaded — files are read in this browser only.</p>
         <input ref={input} type="file" multiple accept=".xlsx,.xls" className="hidden" onChange={(e) => { onFiles([...(e.target.files ?? [])]); e.target.value = '' }} />
       </div>
       {files.length > 0 && (
@@ -152,6 +152,7 @@ function UploadZone({ files, onFiles, onChange, onRemove }: {
                 <option value="">Type?</option>
                 <option value="PM">PM</option>
                 <option value="PHARMA">Pharmacy</option>
+                <option value="AM">AM</option>
               </select>
               <Button variant="ghost" size="sm" aria-label={`Remove ${f.name}`} onClick={() => onRemove(f.id)}><Trash2 className="h-4 w-4" aria-hidden /></Button>
             </li>
@@ -167,7 +168,7 @@ function StatCard({ label, value, color }: { label: string; value: string; color
   return (
     <div className="flex h-28 flex-col">
       <div className="flex h-[26px] items-center justify-center px-1 text-center text-[10px] font-bold leading-none text-white" style={{ background: color }}>{label}</div>
-      <div className="tnum mt-[3px] flex flex-1 items-center justify-center rounded-xl border border-[#ddd] bg-white text-2xl font-bold shadow-[3px_3px_0_#b0b0b0]">{value}</div>
+      <div className={cn('tnum mt-[3px] flex flex-1 items-center justify-center rounded-xl border border-[#ddd] bg-white px-1 text-center font-bold shadow-[3px_3px_0_#b0b0b0]', value.length > 5 ? 'text-sm' : 'text-2xl')}>{value}</div>
     </div>
   )
 }
@@ -190,15 +191,7 @@ function LineView({ line, date, rows, comment, setComment }: {
         </div>
       </div>
       <div className={'grid grid-cols-2 gap-[10px] bg-[#C5E0B3] py-4 sm:grid-cols-3 ' + (pharmaOnly ? 'lg:grid-cols-8' : 'lg:grid-cols-9')}>
-        <StatCard label="ACTIVE REPS" value={String(c.active)} color="#2E8B57" />
-        <StatCard label="REPORTED DAY" value={String(c.reported)} color="#2E8B57" />
-        <StatCard label="UNREPORTED DAY" value={String(c.unreported)} color="#C00000" />
-        <StatCard label="FOLLOW UP REQ." value={String(c.followUp)} color="#ED7D31" />
-        {!pharmaOnly && <StatCard label="AVG. PM CALL RATE" value={fmtAvg(c.avgPm)} color="#4A90A4" />}
-        <StatCard label="AVG. PHARMACIES C. RATE" value={c.noPharmacy ? NO_PHARMACY : fmtAvg(c.avgPharmacy)} color="#339933" />
-        <StatCard label="TOTAL VACATIONS" value={String(c.vacations)} color="#C0392B" />
-        <StatCard label="TOTAL OFFICE WORK" value={String(c.office)} color="#339933" />
-        <StatCard label="TOTAL ACTIVITIES" value={String(c.activities)} color="#4A90A4" />
+        {cardDefs(c, line).map((k) => <StatCard key={k.label} label={k.label} value={k.value} color={`#${k.color}`} />)}
       </div>
       {missing > 0 && (
         <p className="my-3 flex items-center gap-2 rounded-control border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -209,7 +202,7 @@ function LineView({ line, date, rows, comment, setComment }: {
         <table className="w-full min-w-[960px] border-collapse text-sm">
           <thead>
             <tr className="text-white" style={{ background: GREEN }}>
-              {['District Manager', 'Medical Rep', 'Status', 'Reporting Status', 'PM Visits', 'Pharmacy Visits', 'Vacations', 'Office Work', 'Activities', 'Comment'].filter((h) => !pharmaOnly || (h !== 'PM Visits' && h !== 'District Manager')).map((h) => (
+              {['District Manager', 'Medical Rep', 'Status', 'Reporting Status', 'AM Missing Day', 'PM Visits', 'Pharmacy Visits', 'Vacations', 'Office Work', 'Activities', 'Comment'].filter((h) => !pharmaOnly || (h !== 'PM Visits' && h !== 'District Manager' && h !== 'AM Missing Day')).map((h) => (
                 <th key={h} className="border border-black px-2 py-1.5 text-center font-normal">{h}</th>
               ))}
             </tr>
@@ -231,6 +224,7 @@ function LineView({ line, date, rows, comment, setComment }: {
                       : <span className="inline-flex items-center gap-1 font-medium"><AlertTriangle className="h-3.5 w-3.5" aria-hidden />{NOT_IN_SYSTEM}</span>}
                   </td>
                   <td className={cn(cell, 'text-center')} style={{ background: `#${col.bg}`, color: `#${col.fg}` }}>{r.reporting}</td>
+                  {!pharmaOnly && <td className={num}>{r.amMissing === null ? <span className="text-xs">{NO_AM}</span> : fmtNum(r.amMissing)}</td>}
                   {!pharmaOnly && <td className={num}>{fmtNum(r.pm)}</td>}
                   <td className={num}>{r.pharmacy === null ? <span className="text-xs">{NO_PHARMACY}</span> : fmtNum(r.pharmacy)}</td>
                   <td className={num}>{fmtNum(r.vacations)}</td>
@@ -287,9 +281,10 @@ export default function DailyReporting() {
     const out = new Map<number, DailyRow[]>()
     for (const l of LINES) {
       const pick = (s: Shift) => merge(files.filter((f) => f.line === l && f.shift === s))
-      const pm = pick('PM'), ph = pick('PHARMA')
+      const pm = pick('PM'), ph = pick('PHARMA'), am = pick('AM')
       const hasPh = files.some((f) => f.line === l && f.shift === 'PHARMA')
-      if (pm.length + ph.length > 0) out.set(l, buildLineRows(l, pm, hasPh ? ph : null, reps.data ?? [], prosSet))
+      const hasAm = files.some((f) => f.line === l && f.shift === 'AM')
+      if (pm.length + ph.length > 0) out.set(l, buildLineRows(l, pm, hasPh ? ph : null, reps.data ?? [], prosSet, hasAm ? am : null))
     }
     const pharmaLine = merge(files.filter((f) => f.line === PHARMACY_LINE))
     if (pharmaLine.length > 0) out.set(PHARMACY_LINE, buildPharmacyLineRows(pharmaLine, reps.data ?? [], prosSet))
@@ -386,7 +381,7 @@ export default function DailyReporting() {
       </div>
       {line !== PHARMACY_LINE && (
         <p className="text-sm text-muted-foreground" data-testid="line-status">
-          PM file: {fileStatus(files, line, 'PM')} / Pharmacy file: {fileStatus(files, line, 'PHARMA')}
+          PM file: {fileStatus(files, line, 'PM')} / Pharmacy file: {fileStatus(files, line, 'PHARMA')} / AM file: {fileStatus(files, line, 'AM')}
         </p>
       )}
       {rows ? (

@@ -1,12 +1,12 @@
-import { NO_PHARMACY, PHARMACY_LINE, STATUS_COLORS, computeCards, fmtAvg, lineName, type Cards, type DailyRow } from './dailyMath'
+import { NO_AM, NO_PHARMACY, PHARMACY_LINE, STATUS_COLORS, cardDefs, computeCards, lineName, type Cards, type DailyRow } from './dailyMath'
 
 export interface DailySheetInput { line: number; rows: DailyRow[]; comments: Record<string, string> }
 
 type Style = Record<string, unknown>
 interface Cell { v: string | number | null; s?: Style; z?: string }
 
-const WIDTHS = [29.8, 34, 17, 22.7, 15.2, 21.9, 15.7, 17.7, 14.7, 31.2]
-const HEADERS = ['District Manager', 'Medical Rep', 'Status', 'Reporting Status', 'PM Visits', 'Pharmacy Visits', 'Vacations', 'Office Work', 'Activities', 'Comment']
+const WIDTHS = [29.8, 34, 17, 22.7, 18.5, 15.2, 21.9, 15.7, 17.7, 14.7, 31.2]
+const HEADERS = ['District Manager', 'Medical Rep', 'Status', 'Reporting Status', 'AM Missing Day', 'PM Visits', 'Pharmacy Visits', 'Vacations', 'Office Work', 'Activities', 'Comment']
 const GREEN = '1B5E42'
 const STRIP = 'C5E0B3'
 const thin = { style: 'thin', color: { rgb: '000000' } }
@@ -14,8 +14,8 @@ const med = { style: 'medium', color: { rgb: '000000' } }
 const fill = (rgb: string) => ({ patternType: 'solid', fgColor: { rgb } })
 const font = (sz: number, o: { bold?: boolean; rgb?: string } = {}) => ({ name: 'Arial', sz, bold: o.bold ?? false, color: { rgb: o.rgb ?? '000000' } })
 
-/** The Pharmacy Line sheet is the same layout without the District Manager and PM Visits columns. */
-const PHARMA_HIDDEN = ['District Manager', 'PM Visits'].map((h) => HEADERS.indexOf(h))
+/** The Pharmacy Line sheet is the same layout without the District Manager, AM Missing Day and PM Visits columns. */
+const PHARMA_HIDDEN = ['District Manager', 'AM Missing Day', 'PM Visits'].map((h) => HEADERS.indexOf(h))
 const columnsOf = <T,>(line: number, all: T[]): T[] => (line === PHARMACY_LINE ? all.filter((_, i) => !PHARMA_HIDDEN.includes(i)) : all)
 
 /** Excel serial number of an ISO day. */
@@ -70,7 +70,10 @@ export function buildDailySheet(input: DailySheetInput) {
     put(r, 1 - skip, { v: row.rep, s: base(1 - skip, 'left') })
     put(r, 2 - skip, { v: row.inSystem ? `● ${row.status}` : `⚠ ${row.status}`, s: base(2 - skip, 'center') })
     put(r, 3 - skip, { v: row.reporting, s: base(3 - skip, 'center', STATUS_COLORS[row.reporting]) })
-    ;(input.line === PHARMACY_LINE ? [row.pharmacy, row.vacations, row.office, row.activities] : [row.pm, row.pharmacy, row.vacations, row.office, row.activities]).forEach((v, k) => put(r, 4 - skip + k, { v: v ?? NO_PHARMACY, s: base(4 - skip + k, 'center') }))
+    ;(input.line === PHARMACY_LINE
+      ? [row.pharmacy ?? NO_PHARMACY, row.vacations, row.office, row.activities]
+      : [row.amMissing ?? NO_AM, row.pm, row.pharmacy ?? NO_PHARMACY, row.vacations, row.office, row.activities]
+    ).forEach((v, k) => put(r, 4 - skip + k, { v, s: base(4 - skip + k, 'center') }))
     put(r, n - 1, { v: comments[row.key] ?? '', s: base(n - 1, 'left') })
   })
 
@@ -137,21 +140,9 @@ function bannerGroup(line: number, date: string): string {
     shape('Date box', 'rect', { x: dx, y: 34, w: dw, h: 30 }, { fill: 'FFFFFF', line: '000000', lineW: 19050, text: dateText, sz: 1100, color: '000000', bold: false }), columnsOf(line, WIDTHS).length)
 }
 
-const CARD_DEFS: { label: string; color: string; value: (c: Cards) => string; sz?: number }[] = [
-  { label: 'ACTIVE REPS', color: '2E8B57', value: (c) => String(c.active) },
-  { label: 'REPORTED DAY', color: '2E8B57', value: (c) => String(c.reported) },
-  { label: 'UNREPORTED DAY', color: 'C00000', value: (c) => String(c.unreported) },
-  { label: 'FOLLOW UP REQ.', color: 'ED7D31', value: (c) => String(c.followUp) },
-  { label: 'AVG. PM CALL RATE', color: '4A90A4', value: (c) => fmtAvg(c.avgPm) },
-  { label: 'AVG. PHARMACIES C. RATE', color: '339933', value: (c) => (c.noPharmacy ? NO_PHARMACY : fmtAvg(c.avgPharmacy)), sz: 750 },
-  { label: 'TOTAL VACATIONS', color: 'C0392B', value: (c) => String(c.vacations) },
-  { label: 'TOTAL OFFICE WORK', color: '339933', value: (c) => String(c.office) },
-  { label: 'TOTAL ACTIVITIES', color: '4A90A4', value: (c) => String(c.activities) },
-]
-
 /** Nine equal cards across the full sheet width: coloured title bar, white rounded box with the number, grey shadow. */
 function cardsGroup(c: Cards, line: number): string {
-  const defs = CARD_DEFS.filter((k) => line !== PHARMACY_LINE || k.label !== 'AVG. PM CALL RATE')
+  const defs = cardDefs(c, line)
   const width = sheetPx(line)
   const n = defs.length
   const cw = (width - (n - 1) * CARD_GAP_PX) / n
@@ -161,7 +152,7 @@ function cardsGroup(c: Cards, line: number): string {
     const w = cw - shadow
     return (
       shape(`${k.label} shadow`, 'roundRect', { x: x + shadow, y: title + 3 + shadow, w, h: CARD_H_PX - title - 3 - shadow }, { fill: 'B0B0B0', adj: 12000 }) +
-      shape(`${k.label} value`, 'roundRect', { x, y: title + 3, w, h: CARD_H_PX - title - 3 - shadow }, { fill: 'FFFFFF', line: 'DDDDDD', adj: 12000, text: k.value(c), sz: 2400, color: '000000' }) +
+      shape(`${k.label} value`, 'roundRect', { x, y: title + 3, w, h: CARD_H_PX - title - 3 - shadow }, { fill: 'FFFFFF', line: 'DDDDDD', adj: 12000, text: k.value, sz: k.value.length > 5 ? 1100 : 2400, color: '000000' }) +
       shape(`${k.label} title`, 'rect', { x, y: 0, w, h: title }, { fill: k.color, text: k.label, sz: k.sz ?? 850 })
     )
   })

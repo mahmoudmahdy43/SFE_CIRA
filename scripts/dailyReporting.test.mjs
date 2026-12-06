@@ -44,6 +44,29 @@ t('type from the median target: >= 8 PM, <= 6 Pharmacy, in between not decided',
   assert.equal(d.shiftFromMedian(med([10, 8, 9])), 'PM'); assert.equal(d.shiftFromMedian(med([5, 5, 6])), 'PHARMA')
   assert.equal(d.shiftFromMedian(med([7, 7, 7])), null); assert.equal(d.shiftFromMedian(null), null)
 })
+const amRow = (emp, missing) => { const r = row('T', '', emp, 0, 0, 0, 0, 5); r[12] = missing; return r }
+t('AM file: Missing Days is read, "AM" in the file name picks the AM type', () => {
+  const p = d.parseReportRows([...HEAD, amRow('Ann', 0.5), amRow('Bob', 0)])
+  assert.deepEqual(p.reps.map((r) => r.missing), [0.5, 0])
+  assert.equal(d.detectFromName('Daily_AM_CIRA 3.xlsx').shift, 'AM'); assert.equal(d.detectFromName('SOP_2026_1.xlsx').shift, null)
+  assert.equal(d.detectFromName('Pharma_AM.xlsx').shift, 'PHARMA'); assert.equal(d.detectFromName('PM_1.xlsx').shift, 'PM')
+})
+t('AM Missing Day joins by name; no AM file = null; prospection = 0; Unreported AM counts reps above 0', () => {
+  const pm = [{ name: 'Ann', norm: 'ann', visits: 8, vacations: 0, office: 0, activities: 0, missing: 0 }, { name: 'Bob', norm: 'bob', visits: 0, vacations: 0, office: 0, activities: 0, missing: 0 }, { name: 'Cy', norm: 'cy', visits: 8, vacations: 0, office: 0, activities: 0, missing: 0 }]
+  const am = [{ name: 'Ann', norm: 'ann', visits: 0, vacations: 0, office: 0, activities: 0, missing: 0.5 }, { name: 'Bob', norm: 'bob', visits: 0, vacations: 0, office: 0, activities: 0, missing: 1 }, { name: 'Cy', norm: 'cy', visits: 0, vacations: 0, office: 0, activities: 0, missing: 1 }]
+  const rows = d.buildLineRows(1, pm, null, [], new Set(['cy']), am)
+  assert.deepEqual(rows.map((r) => [r.rep, r.amMissing]), [['Ann', 0.5], ['Bob', 1], ['Cy', 0]])
+  const c = d.computeCards(rows)
+  assert.equal(c.unreportedAm, 2); assert.equal(c.unreported, 1)
+  const none = d.buildLineRows(1, pm, null, [])
+  assert.ok(none.every((r) => r.amMissing === null)); assert.equal(d.computeCards(none).unreportedAm, null)
+})
+t('cards: CIRA lines show Unreported PM / Unreported AM, the Pharmacy Line keeps Reported / Unreported Day', () => {
+  const c = d.computeCards(d.buildLineRows(1, [{ name: 'Ann', norm: 'ann', visits: 8, vacations: 0, office: 0, activities: 0, missing: 0 }], null, []))
+  assert.deepEqual(d.cardDefs(c, 1).map((k) => k.label).slice(0, 4), ['ACTIVE REPS', 'UNREPORTED PM', 'UNREPORTED AM', 'FOLLOW UP REQ.'])
+  assert.equal(d.cardDefs(c, 1)[1].color, 'C00000'); assert.equal(d.cardDefs(c, 1)[2].value, 'No AM file')
+  assert.deepEqual(d.cardDefs(c, d.PHARMACY_LINE).map((k) => k.label).slice(0, 3), ['ACTIVE REPS', 'REPORTED DAY', 'UNREPORTED DAY'])
+})
 const sample = (f) => d.parseReportRows(XLSX.utils.sheet_to_json(XLSX.read(readFileSync(new URL('./fixtures/' + f, import.meta.url)), { type: 'buffer' }).Sheets.sheet1, { header: 1, defval: '' }), f)
 t('real samples: PM file (SOP_2026) read by header, detected from content', () => {
   const p = sample('SOP_2026.xlsx')
