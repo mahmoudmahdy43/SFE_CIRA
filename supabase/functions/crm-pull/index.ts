@@ -3,7 +3,7 @@
 // reports one at a time (PHP locks the session), logs out, and returns the HTML. The browser parses it with the same code
 // as a manual upload. Nothing is written to the CRM; nothing is stored here; credentials never leave this function.
 //
-// Request  (POST, JSON): { jobs: [{ kind: 'visits' | 'gps' | 'leaves' | 'sales', team: 1 | 3 | 4, from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' }], start?: 0 }
+// Request  (POST, JSON): { jobs: [{ kind: 'visits' | 'gps' | 'leaves' | 'sales' | 'sop', team: 1 | 3 | 4 (9 for sop), sop?: 1 | 2 | 3, from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' }], start?: 0 }
 //   ('sales' = the Sales Analysis report of the month of `from`: every product, Units + Values, by Territory)
 //   or { coaching: { team, month: 'YYYY-MM', emps?: number[] }, start?: 0 }: without `emps` it answers { emps: [{id,name}] } (the team's
 //   employee list); with `emps` it answers { coaching: [{ emp, ok, html?, error? }], next } (Performance Summary report, one per employee).
@@ -27,15 +27,16 @@ const MAX_EMPS = 80
 const MONTH = /^\d{4}-\d{2}$/
 const DETAIL_PAUSE_MS = 300
 const TEAMS = new Set([1, 3, 4])
+const SOP_TEAMS = new Set([1, 3, 4, 9]) // 9 = Pharmacy Line (only the Period Call Rate / SOP report knows it)
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-interface Job { kind: 'visits' | 'gps' | 'leaves' | 'sales'; team: number; from: string; to: string; /** one employee (CRM id) instead of the whole team: reaches resigned / inactive employees, whom the team report leaves out */ emp?: number }
+interface Job { kind: 'visits' | 'gps' | 'leaves' | 'sales' | 'sop'; team: number; from: string; to: string; /** 'sop' only: 1 = PM, 2 = AM, 3 = Pharmacy */ sop?: number; /** one employee (CRM id) instead of the whole team: reaches resigned / inactive employees, whom the team report leaves out */ emp?: number }
 interface CoachingReq { team: number; month: string; emps?: number[] }
 
 /** Only these report pages can be read; anything else is refused before a request is made. */
-const PATH: Record<Job['kind'], string> = { visits: 'report_ter_visits.php', gps: 'report_ter_visits_gps.php', leaves: 'report_vacations.php', sales: 'report_sales_analysis.php' }
-const SEARCH: Record<Job['kind'], string> = { visits: 'report_ter_visits_search.php', gps: 'report_ter_visits_gps_search.php', leaves: 'report_vacations_search.php', sales: 'report_sales_analysis_search.php' }
+const PATH: Record<Job['kind'], string> = { visits: 'report_ter_visits.php', gps: 'report_ter_visits_gps.php', leaves: 'report_vacations.php', sales: 'report_sales_analysis.php', sop: 'report_visits_sop_period1.php' }
+const SEARCH: Record<Job['kind'], string> = { visits: 'report_ter_visits_search.php', gps: 'report_ter_visits_gps_search.php', leaves: 'report_vacations_search.php', sales: 'report_sales_analysis_search.php', sop: 'report_visits_sop_period_search.php' }
 
 function reportParams(j: Job, emp: string): URLSearchParams {
   const p = new URLSearchParams()
@@ -122,6 +123,9 @@ class Crm {
       for (const id of f.products) p.set(`product_${id}`, id)
       p.set(`month_${m}`, String(m)); p.set('factor_u', '1'); p.set('factor_v', '1'); p.set('grouplevel', '4')
       url.search = p.toString()
+    } else if (j.kind === 'sop') {
+      // Period Call Rate (SOP) report of the Daily Reporting page: one day, by Territory; type 1 = PM, 2 = AM, 3 = Pharmacy
+      url.search = new URLSearchParams({ team: String(j.team), div: '', type: String(j.sop), groupby: '4', sdate: j.from, edate: j.to }).toString()
     } else url.search = reportParams(j, emp).toString()
     const res = await this.paced(() => fetch(url, { redirect: 'manual', headers: this.headers(search.href), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }))
     this.takeCookie(res)
@@ -220,7 +224,7 @@ Deno.serve(async (req) => {
   } else {
     if (jobs.length === 0 || jobs.length > MAX_JOBS) return json({ error: `Send 1 to ${MAX_JOBS} jobs` }, 400)
     for (const j of jobs) {
-      if (!(j.kind in PATH) || !TEAMS.has(j.team) || !DATE.test(j.from) || !DATE.test(j.to) || j.from > j.to || (j.emp !== undefined && (!Number.isSafeInteger(j.emp) || j.emp <= 0))) return json({ error: `Bad job: ${JSON.stringify(j)}` }, 400)
+      if (!(j.kind in PATH) || !(j.kind === 'sop' ? SOP_TEAMS : TEAMS).has(j.team) || (j.kind === 'sop' && ![1, 2, 3].includes(Number(j.sop))) || !DATE.test(j.from) || !DATE.test(j.to) || j.from > j.to || (j.emp !== undefined && (!Number.isSafeInteger(j.emp) || j.emp <= 0))) return json({ error: `Bad job: ${JSON.stringify(j)}` }, 400)
     }
   }
 

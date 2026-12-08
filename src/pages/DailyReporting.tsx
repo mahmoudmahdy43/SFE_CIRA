@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type DragEvent } from 'react'
 import { format, parseISO } from 'date-fns'
-import { AlertTriangle, Copy, Download, FileSpreadsheet, ListChecks, Plus, Trash2, Upload, X } from 'lucide-react'
+import { AlertTriangle, CloudDownload, Copy, Download, Loader2, FileSpreadsheet, ListChecks, Plus, Trash2, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { ErrorState, PageHeader } from '../components/app/states'
 import { Button } from '../components/ui/button'
@@ -8,6 +8,7 @@ import { Card, Input } from '../components/ui/misc'
 import { Dialog, DialogContent, DialogTrigger } from '../components/ui/overlay'
 import { buildDailyEmail } from '../features/daily/dailyEmail'
 import { downloadDailyWorkbook } from '../features/daily/dailyExport'
+import { pullSopFromCrm } from '../features/daily/crmSop'
 import {
   NOT_IN_SYSTEM, NO_AM, NO_PHARMACY, PHARMACY_LINE, cardDefs, buildPharmacyLineRows, lineName, STATUS_COLORS, buildLineRows, commentKey, computeCards, defaultComment, detectFile, flagConflicts, fmtNum, normName, parseReportRows, unseenProspection, yesterdayIso,
   type DailyRow, type FileRep, type ParsedFile, type Shift,
@@ -265,6 +266,21 @@ export default function DailyReporting() {
   const prosNames = useMemo(() => prosSaved ?? (prosLoad.data ?? []).map((p) => p.rep_name), [prosSaved, prosLoad.data])
   const prosSet = useMemo(() => new Set(prosNames.map(normName)), [prosNames])
 
+  const [pull, setPull] = useState<{ done: number; total: number; label: string } | null>(null)
+  const pullCrm = async () => {
+    setPull({ done: 0, total: 1, label: '' })
+    try {
+      const out = await pullSopFromCrm(date, (done, total, label) => setPull({ done, total, label }))
+      if (out.files.length === 0) throw new Error(out.failed[0]?.error ?? 'The CRM returned nothing.')
+      setFiles([]); setErrors([])
+      await addFiles(out.files)
+      if (out.failed.length > 0) setErrors((cur) => [...cur, { id: nextId++, message: `Not pulled: ${out.failed.map((f) => `${f.label} (${f.error})`).join(', ')}` }])
+      else toast.success(`Pulled ${out.files.length} reports from the CRM for ${date}`)
+    } catch (e) {
+      setErrors((cur) => [...cur, { id: nextId++, message: `CRM pull failed: ${e instanceof Error ? e.message : 'unknown error'}` }])
+    } finally { setPull(null) }
+  }
+
   const addFiles = async (list: File[]) => {
     for (const f of list) {
       try {
@@ -343,6 +359,7 @@ export default function DailyReporting() {
               Date
               <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className="h-8 rounded-control border bg-card px-2 text-sm" />
             </label>
+            <Button variant="outline" onClick={() => void pullCrm()} disabled={pull !== null} title="Reads the Period Call Rate report of the chosen date for every line (PM, AM, Pharmacy) and the Pharmacy Line, straight from the CRM (read only)">{pull ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <CloudDownload className="h-4 w-4" aria-hidden />} {pull ? `${Math.min(pull.done + 1, pull.total)}/${pull.total} ${pull.label}` : 'Pull from CRM'}</Button>
             <ProspectionDialog saved={prosNames} suggestions={suggestions} unseen={unseen} onSaved={setProsSaved} />
             <Button onClick={() => void copyEmail()} disabled={!LINES.some((l) => byLine.has(l)) || reps.loading}><Copy className="h-4 w-4" aria-hidden /> Copy Email</Button>
             <Button onClick={() => void download()} disabled={busy || byLine.size === 0}><Download className="h-4 w-4" aria-hidden /> Download Excel</Button>
