@@ -68,6 +68,7 @@ export async function fetchCrmIds(from: string, to: string, onlyUnlinked: boolea
     for (const m of [...months].sort()) {
       await rpc('refresh_month', { p_month: m })
       await rpc('refresh_joint_days', { p_month: m })
+      await rpc('refresh_manager_cover', { p_month: m })
     }
   }
   return out

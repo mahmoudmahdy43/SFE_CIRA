@@ -69,6 +69,9 @@ export function makeFinisher(f: FinishParams): Finisher {
     for (const m of months) {
       steps.push({ where: `Manager Joint Days ${m.slice(0, 7)}`, phase: 'Manager Joint Days', month: m, run: () => rpc('refresh_joint_days', { p_month: m }).then(() => undefined) })
     }
+    for (const m of months) {
+      steps.push({ where: `Manager Coverage ${m.slice(0, 7)}`, phase: 'Manager Coverage', month: m, run: () => rpc('refresh_manager_cover', { p_month: m }).then(() => undefined) })
+    }
   }
 
   let i = 0
