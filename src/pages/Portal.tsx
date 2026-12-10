@@ -11,7 +11,7 @@ import {
 } from '../features/portal/api'
 import { ACCOUNT_TYPES, GROUP_TYPES, KIND_LABEL, STATUS_LABEL, pinProblem } from '../features/portal/portalLogic'
 import { DoctorActionForm, Field, GroupForm, ItemForm, Modal } from '../features/portal/PortalForms'
-import { Accordion, ItemCard, ManagerActions, StatusCounts } from '../features/portal/RequestList'
+import { Accordion, ItemCard, ManagerActions, RequestTable, StatusCounts } from '../features/portal/RequestList'
 import { useAuth } from '../context/AuthContext'
 
 const fail = (x: unknown) => window.alert((x as Error).message)
@@ -257,28 +257,55 @@ function RepView({ me }: { me: PortalMe }) {
 function ManagerView() {
   const { rows, err, reload } = useRequests()
   const [tab, setTab] = useState<'review' | 'history'>('review')
+  const [sel, setSel] = useState<Set<number>>(new Set())
   const all = useMemo(() => rows ?? [], [rows])
   const pending = useMemo(() => all.filter((r) => r.status === 'under_manager'), [all])
+  /** rep -> request type (Clinics, Hospitals, Deactivate …) -> rows */
   const byRep = useMemo(() => {
-    const m = new Map<number, PortalRequest[]>()
-    for (const r of pending) m.set(r.rep_id, [...(m.get(r.rep_id) ?? []), r])
-    return [...m.values()]
+    const m = new Map<number, Map<string, PortalRequest[]>>()
+    for (const r of pending) {
+      const t = m.get(r.rep_id) ?? new Map<string, PortalRequest[]>()
+      const c = category(r)
+      t.set(c, [...(t.get(c) ?? []), r])
+      m.set(r.rep_id, t)
+    }
+    return [...m.entries()]
   }, [pending])
-  const decide = async (id: number, a: 'approve' | 'reject' | 'edit', reason: string) => {
-    try { await managerDecide(id, a, reason); reload() } catch (x) { fail(x) }
+  const toggle = (ids: number[], on: boolean) => setSel((p) => { const n = new Set(p); ids.forEach((i) => (on ? n.add(i) : n.delete(i))); return n })
+  const picked = [...sel].filter((i) => pending.some((r) => r.id === i))
+  const bulk = async (a: 'approve' | 'reject' | 'edit', reason: string) => {
+    try { for (const id of picked) await managerDecide(id, a, reason); setSel(new Set()); reload() } catch (x) { fail(x); reload() }
   }
+  const repRows = (id: number) => pending.filter((r) => r.rep_id === id)
   return (
     <>
       <Tabs value={tab} onChange={setTab} items={[['review', `To review (${pending.length})`], ['history', 'History']]} />
       {err && <div className="rounded-control bg-danger-soft px-3 py-2 text-sm text-danger">{err}</div>}
       {tab === 'review' ? (
         <div className="space-y-2">
-          {byRep.map((list) => (
-            <Accordion key={list[0].rep_id} title={`${list[0].rep_name} (${list[0].rep_code})`} sub={`${list.length} item(s) waiting · ${list[0].box ?? ''}`} defaultOpen={byRep.length === 1}
-              right={<Button size="sm" variant="primary" onClick={async () => { if (window.confirm(`Approve all ${list.length} items of ${list[0].rep_name}?`)) { try { await managerApproveRep(list[0].rep_id); reload() } catch (x) { fail(x) } } }}>Approve all</Button>}>
-              <ul className="space-y-2">{list.map((r) => <ItemCard key={r.id} r={r} compact actions={<ManagerActions onDecide={(a, reason) => decide(r.id, a, reason)} />} />)}</ul>
-            </Accordion>
-          ))}
+          {picked.length > 0 && (
+            <div className="sticky top-16 z-10 flex flex-wrap items-center gap-2 rounded-card border border-primary bg-card px-3 py-2 shadow-lg">
+              <span className="text-sm font-medium">{picked.length} selected</span>
+              <ManagerActions onDecide={bulk} />
+              <Button size="sm" onClick={() => setSel(new Set())}>Clear</Button>
+            </div>
+          )}
+          {byRep.map(([repId, types]) => {
+            const list = repRows(repId)
+            return (
+              <Accordion key={repId} title={`${list[0].rep_name} (${list[0].rep_code})`} sub={`${list.length} item(s) waiting · ${list[0].box ?? ''}`} defaultOpen={byRep.length === 1}
+                right={<Button size="sm" variant="primary" onClick={async () => { if (window.confirm(`Approve all ${list.length} items of ${list[0].rep_name}?`)) { try { await managerApproveRep(repId); setSel(new Set()); reload() } catch (x) { fail(x) } } }}>Approve all</Button>}>
+                <div className="space-y-2">
+                  {[...types.entries()].map(([cat, rs]) => (
+                    <Accordion key={cat} title={cat} sub={`${rs.length} item(s)`}
+                      right={<Button size="sm" onClick={() => toggle(rs.map((r) => r.id), !rs.every((r) => sel.has(r.id)))}>Select all</Button>}>
+                      <RequestTable rows={rs} selected={sel} onToggle={toggle} canSelect={() => true} />
+                    </Accordion>
+                  ))}
+                </div>
+              </Accordion>
+            )
+          })}
           {pending.length === 0 && <Card className="p-8 text-center text-sm text-muted-foreground">Nothing waiting for your review</Card>}
         </div>
       ) : (
@@ -293,7 +320,7 @@ function ManagerView() {
 
 /* ---------------------------------- SFE ---------------------------------- */
 
-const category = (r: PortalRequest) => (r.kind === 'add' ? `New account · ${r.account_type ?? ''}` : KIND_LABEL[r.kind])
+const category = (r: PortalRequest) => (r.kind === 'add' ? (r.account_type ?? 'New account') : KIND_LABEL[r.kind])
 
 /** Same columns, same order as the CRM templates (Addition_Template.xls / Deactivation_Pulpo_Template.xls). */
 function exportSheets(data: ExportRow[]) {
@@ -343,15 +370,14 @@ function SfeView() {
     (!line || r.line === line) && (!month || r.month === month))
 
   const tree = useMemo(() => {
-    const t = new Map<string, Map<string, Map<number, PortalRequest[]>>>()
+    const t = new Map<string, Map<string, PortalRequest[]>>()
     for (const r of filtered) {
       const c = category(r); const l = r.line ?? '—'
       if (!t.has(c)) t.set(c, new Map())
       const cm = t.get(c)!
-      if (!cm.has(l)) cm.set(l, new Map())
-      const lm = cm.get(l)!
-      lm.set(r.rep_id, [...(lm.get(r.rep_id) ?? []), r])
+      cm.set(l, [...(cm.get(l) ?? []), r])
     }
+    for (const cm of t.values()) for (const [l, v] of cm) cm.set(l, v.sort((x, y) => (x.manager_name ?? '').localeCompare(y.manager_name ?? '') || x.rep_name.localeCompare(y.rep_name) || x.id - y.id))
     return t
   }, [filtered])
 
@@ -365,15 +391,16 @@ function SfeView() {
     try { await sfeDecide(ids, a, reason); setSel(new Set()); reload() } catch (x) { fail(x) }
     setBusy(false)
   }
-  const exportSel = async () => {
-    if (!ids.length) return
+  const exportIds = async (list: number[], name: string) => {
+    if (!list.length) return
     setBusy(true)
     try {
-      const sheets = exportSheets(await exportRows(ids))
-      await downloadXlsxTables(`List_Updates_${new Date().toISOString().slice(0, 10)}.xlsx`, sheets as never)
+      const sheets = exportSheets(await exportRows(list))
+      await downloadXlsxTables(`${name}_${new Date().toISOString().slice(0, 10)}.xlsx`, sheets as never)
     } catch (x) { fail(x) }
     setBusy(false)
   }
+  const exportSel = () => exportIds(ids, 'List_Updates')
   const sel_ = 'h-9 rounded-control border bg-card px-2 text-sm'
 
   return (
@@ -401,28 +428,27 @@ function SfeView() {
       {err && <div className="rounded-control bg-danger-soft px-3 py-2 text-sm text-danger">{err}</div>}
       <div className="space-y-2">
         {[...tree.entries()].map(([cat, lm]) => {
-          const catRows = [...lm.values()].flatMap((m) => [...m.values()].flat())
+          const catRows = [...lm.values()].flat()
           return (
             <Accordion key={cat} title={cat} sub={`${catRows.length} item(s)`} defaultOpen right={<span className="hidden sm:block"><StatusCounts rows={catRows} /></span>}>
               <div className="space-y-2">
-                {[...lm.entries()].map(([ln, rm]) => (
-                  <Accordion key={ln} title={ln} sub={`${[...rm.values()].flat().length} item(s)`} defaultOpen>
-                    <div className="space-y-2">
-                      {[...rm.values()].map((list) => {
-                        const act_ = list.filter((r) => ['under_sfe', 'in_progress'].includes(r.status)).map((r) => r.id)
-                        return (
-                          <Accordion key={list[0].rep_id} title={`${list[0].rep_name} (${list[0].rep_code})`} sub={`${list.length} item(s)`}
-                            right={act_.length > 0 ? <Button size="sm" onClick={() => toggle(act_, !act_.every((i) => sel.has(i)))}>Select all</Button> : undefined}>
-                            <ul className="space-y-2">
-                              {list.map((r) => <ItemCard key={r.id} r={r} compact selected={sel.has(r.id)}
-                                onSelect={['under_sfe', 'in_progress'].includes(r.status) ? (v) => toggle([r.id], v) : undefined} />)}
-                            </ul>
-                          </Accordion>
-                        )
-                      })}
-                    </div>
-                  </Accordion>
-                ))}
+                {[...lm.entries()].map(([ln, list]) => {
+                  const open_ = list.filter((r) => ['under_sfe', 'in_progress'].includes(r.status)).map((r) => r.id)
+                  return (
+                    <Accordion key={ln} title={ln} sub={`${list.length} item(s)`}
+                      right={
+                        <span className="flex items-center gap-1">
+                          {open_.length > 0 && <Button size="sm" onClick={() => toggle(open_, !open_.every((i) => sel.has(i)))}>Select all</Button>}
+                          <Button size="sm" disabled={busy} onClick={() => void exportIds(list.map((r) => r.id), `${cat.replace(/\W+/g, '_')}_${ln.replace(/\W+/g, '_')}`)}>
+                            <Download className="h-3.5 w-3.5" aria-hidden /> Download
+                          </Button>
+                        </span>
+                      }>
+                      <RequestTable rows={list} showManager showRep showStatus selected={sel} onToggle={toggle}
+                        canSelect={(r) => ['under_sfe', 'in_progress'].includes(r.status)} />
+                    </Accordion>
+                  )
+                })}
               </div>
             </Accordion>
           )

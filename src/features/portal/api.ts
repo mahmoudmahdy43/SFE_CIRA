@@ -13,7 +13,7 @@ export interface PortalMe {
   territories?: { name: string; bricks: string[] }[]
 }
 export interface Lookups { specialities: string[]; clinic_specialities: { name: string; ar: string }[]; account_types: string[]; classes: string[]; deact_reasons: string[]; fields: FieldCfg[] }
-export interface MyDoctor { doctor_id: number; doctor_name: string; account_name: string | null; account_type: string | null; speciality: string | null; class: string | null; brick: string | null }
+export interface MyDoctor { doctor_id: number; doctor_name: string; account_name: string | null; account_type: string | null; speciality: string | null; class: string | null; brick: string | null; territory: string | null }
 export interface PortalRequest {
   id: number; batch_id: number | null; kind: PortalKind; status: PortalStatus
   rep_id: number; rep_name: string; rep_code: string; line: string | null; box: string | null
@@ -24,6 +24,7 @@ export interface PortalRequest {
   changes: Record<string, { old: string | null; new: string }> | null; reason: string | null
   created_at: string; updated_at: string; decided_at: string | null; decision_note: string | null; sfe_note: string | null; done_at: string | null; month: string | null
   acct_prefix: string | null; acct_base: string | null; entry_mode: 'name' | 'clinic' | null
+  manager_name: string | null; cur_account: string | null; cur_account_type: string | null; cur_speciality: string | null; cur_territory: string | null; cur_brick: string | null
 }
 export interface Notification { id: number; request_id: number | null; message: string; is_read: boolean; created_at: string }
 export interface HistoryRow { created_at: string; from_status: string | null; to_status: string; by_name: string | null; reason: string | null }
@@ -37,7 +38,8 @@ async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
 
 export const portalMe = () => rpc<PortalMe | null>('portal_me')
 export const portalLookups = () => rpc<Lookups>('portal_lookups')
-export const myDoctors = (q: string) => rpc<MyDoctor[]>('portal_my_doctors', { p_q: q })
+export const myDoctors = (q: string, f: { type?: string; territory?: string; brick?: string } = {}) =>
+  rpc<MyDoctor[]>('portal_my_doctors', { p_q: q, p_type: f.type ?? '', p_territory: f.territory ?? '', p_brick: f.brick ?? '' })
 export const saveItem = (p: Record<string, unknown>) => rpc<number>('portal_save_item', { p })
 export const deleteItem = (id: number) => rpc<void>('portal_delete_item', { p_id: id })
 export const submitBatch = () => rpc<number>('portal_submit_batch')

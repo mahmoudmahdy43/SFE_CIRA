@@ -3,7 +3,7 @@ import { Loader2, Search, X } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/misc'
 import { myDoctors, saveItem, type Lookups, type MyDoctor, type PortalMe, type PortalRequest } from './api'
-import { AM_PREFIXES, POLY_PREFIXES, addressProblem, cleanName, fieldMap, nameProblem, phoneProblem } from './portalLogic'
+import { AM_PREFIXES, DOCTOR_TYPES, POLY_PREFIXES, addressProblem, cleanName, fieldMap, nameProblem, phoneProblem } from './portalLogic'
 
 export const selectCls = 'h-10 w-full rounded-control border bg-card px-3 text-sm disabled:opacity-50'
 
@@ -138,8 +138,11 @@ export function DoctorActionForm({ kind, me, lookups, item, onSaved, onClose }: 
   kind: 'deactivate' | 'edit'; me: PortalMe; lookups: Lookups; item?: PortalRequest; onSaved: () => void; onClose: () => void
 }) {
   const [q, setQ] = useState('')
+  const [fType, setFType] = useState('')
+  const [fTerr, setFTerr] = useState('')
+  const [fBrick, setFBrick] = useState('')
   const [list, setList] = useState<MyDoctor[]>([])
-  const [pick, setPick] = useState<MyDoctor | null>(item?.doctor_id ? { doctor_id: item.doctor_id, doctor_name: item.current_doctor ?? '', account_name: null, account_type: null, speciality: null, class: null, brick: null } : null)
+  const [pick, setPick] = useState<MyDoctor | null>(item?.doctor_id ? { doctor_id: item.doctor_id, doctor_name: item.current_doctor ?? '', account_name: null, account_type: null, speciality: null, class: null, brick: null, territory: null } : null)
   const oldReason = item?.reason ?? ''
   const [reason, setReason] = useState(lookups.deact_reasons.includes(oldReason) ? oldReason : oldReason.startsWith('Other: ') ? 'Other' : '')
   const [reasonText, setReasonText] = useState(oldReason.startsWith('Other: ') ? oldReason.slice(7) : '')
@@ -152,9 +155,10 @@ export function DoctorActionForm({ kind, me, lookups, item, onSaved, onClose }: 
 
   useEffect(() => {
     if (pick) return
-    const t = setTimeout(() => { myDoctors(q).then(setList).catch((x) => setErr((x as Error).message)) }, 250)
+    const t = setTimeout(() => { myDoctors(q, { type: fType, territory: fTerr, brick: fBrick }).then(setList).catch((x) => setErr((x as Error).message)) }, 250)
     return () => clearTimeout(t)
-  }, [q, pick])
+  }, [q, fType, fTerr, fBrick, pick])
+  const filterBricks = me.territories?.find((t) => t.name === fTerr)?.bricks ?? []
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -184,13 +188,25 @@ export function DoctorActionForm({ kind, me, lookups, item, onSaved, onClose }: 
           <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" aria-hidden />
           <Input className="h-10 pl-9" autoFocus placeholder="Search doctor or account in your list…" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
+        <div className="grid gap-2 sm:grid-cols-3">
+          <select className={selectCls} aria-label="Account type" value={fType} onChange={(e) => setFType(e.target.value)}>
+            <option value="">All account types</option>{DOCTOR_TYPES.map((t) => <option key={t}>{t}</option>)}
+          </select>
+          <select className={selectCls} aria-label="Territory" value={fTerr} onChange={(e) => { setFTerr(e.target.value); setFBrick('') }}>
+            <option value="">All territories</option>{(me.territories ?? []).map((t) => <option key={t.name}>{t.name}</option>)}
+          </select>
+          <select className={selectCls} aria-label="Brick" disabled={!fTerr} value={fBrick} onChange={(e) => setFBrick(e.target.value)}>
+            <option value="">All bricks</option>{filterBricks.map((b) => <option key={b}>{b}</option>)}
+          </select>
+        </div>
+        <div className="text-xs text-muted-foreground">{list.length} doctor(s){list.length >= 200 ? ' — showing the first 200, narrow the filters' : ''}</div>
         <Err t={err} />
         <ul className="divide-y rounded-card border">
           {list.map((d) => (
             <li key={d.doctor_id}>
               <button type="button" className="w-full px-3 py-2.5 text-left hover:bg-muted" onClick={() => setPick(d)}>
                 <div className="text-sm font-medium">{d.doctor_name}</div>
-                <div className="text-xs text-muted-foreground">{[d.account_name, d.account_type, d.speciality, d.brick].filter(Boolean).join(' · ')}</div>
+                <div className="text-xs text-muted-foreground">{[d.account_name, d.account_type, d.speciality, d.territory, d.brick].filter(Boolean).join(' · ')}</div>
               </button>
             </li>
           ))}
@@ -203,7 +219,7 @@ export function DoctorActionForm({ kind, me, lookups, item, onSaved, onClose }: 
     <form onSubmit={submit} className="space-y-4">
       <div className="rounded-card border bg-muted/40 p-3">
         <div className="font-medium">{pick.doctor_name}</div>
-        <div className="text-xs text-muted-foreground">{[pick.account_name, pick.speciality, pick.brick, pick.class && `Class ${pick.class}`].filter(Boolean).join(' · ')}</div>
+        <div className="text-xs text-muted-foreground">{[pick.account_name, pick.speciality, pick.territory, pick.brick, pick.class && `Class ${pick.class}`].filter(Boolean).join(' · ')}</div>
         {!item && <button type="button" className="mt-1 text-xs text-primary underline" onClick={() => setPick(null)}>Choose another</button>}
       </div>
       {kind === 'deactivate' ? (
@@ -290,7 +306,7 @@ export function GroupForm({ me, lookups, accountType, item, onSaved, onClose }: 
       const lab = `Doctor ${i + 1}`
       if (mode(d) === 'name') {
         const p = nameProblem(d.n, `${lab} name`); if (p) return setErr(p)
-        if (!poly && !d.sp) return setErr(`${lab}: choose the speciality`)
+        if (!d.sp) return setErr(`${lab}: choose the speciality`)
       }
       else if (!d.sp) return setErr(`${lab}: choose the clinic speciality`)
       if (d.ph.trim()) { const p = phoneProblem(d.ph); if (p) return setErr(`${lab}: ${p}`) }
@@ -301,7 +317,7 @@ export function GroupForm({ me, lookups, accountType, item, onSaved, onClose }: 
       for (const [i, d] of todo.entries()) {
         await saveItem({
           kind: 'add', id: i === 0 ? item?.id : undefined, account_type: accountType, acct_prefix: hosp ? '' : prefix, acct_base: base,
-          entry_mode: mode(d), doctor_name: mode(d) === 'name' ? cleanName(d.n) : '', speciality: poly ? '' : d.sp,
+          entry_mode: mode(d), doctor_name: mode(d) === 'name' ? cleanName(d.n) : '', speciality: d.sp,
           phone: d.ph, class: d.cl, address: addr, territory: terr, brick, notes,
         })
         saved++
@@ -364,13 +380,11 @@ export function GroupForm({ me, lookups, accountType, item, onSaved, onClose }: 
               <Field label="Doctor name" required={i === 0} hint="اكتب اسم الدكتور ثنائيًا على الأقل، بدون ألقاب">
                 <Input required={i === 0} value={d.n} onChange={(e) => setDoc(i, { n: e.target.value })} />
               </Field>
-              {!poly && (
-                <Field label="Speciality" required={i === 0}>
-                  <select className={selectCls} required={i === 0} value={d.sp} onChange={(e) => setDoc(i, { sp: e.target.value })}>
-                    <option value="">Select…</option>{lookups.clinic_specialities.map((s) => <option key={s.name} value={s.name}>{s.name} — {s.ar}</option>)}
-                  </select>
-                </Field>
-              )}
+              <Field label="Speciality" required={i === 0}>
+                <select className={selectCls} required={i === 0} value={d.sp} onChange={(e) => setDoc(i, { sp: e.target.value })}>
+                  <option value="">Select…</option>{lookups.clinic_specialities.map((s) => <option key={s.name} value={s.name}>{s.name} — {s.ar}</option>)}
+                </select>
+              </Field>
             </>
           ) : (
             <Field label="Clinic speciality" required={i === 0}>

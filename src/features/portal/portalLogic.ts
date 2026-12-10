@@ -97,6 +97,8 @@ export function countByStatus<T extends { status: string }>(rows: T[]): Record<s
   return o
 }
 
+/** account_types.name as stored on doctors (filter of the Deactivate / Edit search). */
+export const DOCTOR_TYPES = ['Clinics', 'Poly Clinics', 'Hospital', 'AM Center', 'Pharmacy', 'Distributors']
 export const GROUP_TYPES = ['Poly Clinics', 'AM Center', 'Hospitals']
 export const POLY_PREFIXES = ['مركز', 'مستشفى', 'مستوصف']
 export const AM_PREFIXES = ['تعاقد', 'مركز']
