@@ -121,14 +121,19 @@ export function orderDoctors(rows: DocRow[]): DocRow[] {
 export const pairKey = (r: { manager_id: number | null; rep_id: number }): string => `${r.manager_id ?? ''}|${r.rep_id}`
 
 /* ------------------------------------ period ------------------------------------ */
-export type PeriodMode = 'month' | 'quarter' | 'semester' | 'ytd'
+export type PeriodMode = 'month' | 'quarter' | 'semester' | 'ytd' | 'custom'
 export const PERIODS: { id: PeriodMode; label: string }[] = [
-  { id: 'month', label: 'Month' }, { id: 'quarter', label: 'Quarter' }, { id: 'semester', label: 'Semester' }, { id: 'ytd', label: 'YTD' },
+  { id: 'month', label: 'Month' }, { id: 'quarter', label: 'Quarter' }, { id: 'semester', label: 'Semester' }, { id: 'ytd', label: 'YTD' }, { id: 'custom', label: 'From – To' },
 ]
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /** `to` = first day of the picked month (YYYY-MM-01). Returns p_from / p_to as month-start ISO dates. */
-export function periodRange(mode: PeriodMode, to: string): { from: string; to: string } {
+export function periodRange(mode: PeriodMode, to: string, from?: string | null): { from: string; to: string } {
+  if (mode === 'custom') {
+    const f = (from ?? to).slice(0, 7) + '-01'
+    const t = to.slice(0, 7) + '-01'
+    return f <= t ? { from: f, to: t } : { from: t, to: f }   // a reversed pick is swapped, never an empty range
+  }
   const [y, m] = to.split('-').map(Number)
   const first = mode === 'month' ? m : mode === 'quarter' ? Math.floor((m - 1) / 3) * 3 + 1 : mode === 'semester' ? (m <= 6 ? 1 : 7) : 1
   return { from: `${y}-${String(first).padStart(2, '0')}-01`, to: `${y}-${String(m).padStart(2, '0')}-01` }

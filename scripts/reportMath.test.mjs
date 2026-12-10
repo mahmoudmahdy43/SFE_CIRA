@@ -500,6 +500,9 @@ t('manager coverage: period range (month / quarter / semester / YTD) and label',
   assert.deepEqual(cv.periodRange('semester', '2026-06-01'), { from: '2026-01-01', to: '2026-06-01' })
   assert.deepEqual(cv.periodRange('semester', '2026-09-01'), { from: '2026-07-01', to: '2026-09-01' })
   assert.deepEqual(cv.periodRange('ytd', '2026-09-01'), { from: '2026-01-01', to: '2026-09-01' })
+  assert.deepEqual(cv.periodRange('custom', '2026-11-01', '2026-08-01'), { from: '2026-08-01', to: '2026-11-01' })
+  assert.deepEqual(cv.periodRange('custom', '2026-08-01', '2026-11-01'), { from: '2026-08-01', to: '2026-11-01' })
+  assert.deepEqual(cv.periodRange('custom', '2026-11-01', null), { from: '2026-11-01', to: '2026-11-01' })
   assert.equal(cv.periodText('2026-07-01', '2026-09-01'), 'Jul - Sep 2026'); assert.equal(cv.periodText('2026-09-01', '2026-09-01'), 'Sep 2026')
 })
 

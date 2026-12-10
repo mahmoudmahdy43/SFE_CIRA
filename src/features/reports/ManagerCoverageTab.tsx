@@ -54,7 +54,7 @@ function PctBar({ v, from = CPAL.barFrom, to = CPAL.barTo, width = 'w-28' }: { v
   )
 }
 
-function PeriodControls({ mode, onMode, to, onTo, shift, onShift }: { mode: PeriodMode; onMode: (m: PeriodMode) => void; to: string | null; onTo: (m: string) => void; shift: CoverShift; onShift: (s: CoverShift) => void }) {
+function PeriodControls({ mode, onMode, from, onFrom, to, onTo, shift, onShift }: { mode: PeriodMode; onMode: (m: PeriodMode) => void; from: string | null; onFrom: (m: string) => void; to: string | null; onTo: (m: string) => void; shift: CoverShift; onShift: (s: CoverShift) => void }) {
   return (
     <>
       <div role="group" aria-label="Period" className="inline-flex rounded-control border bg-card p-0.5">
@@ -67,8 +67,18 @@ function PeriodControls({ mode, onMode, to, onTo, shift, onShift }: { mode: Peri
           </button>
         ))}
       </div>
+      {mode === 'custom' && (
+        <label className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+          From
+          <Input
+            type="month" aria-label="From month" value={(from ?? to ?? '').slice(0, 7)} disabled={to === null}
+            onChange={(e) => { if (/^\d{4}-\d{2}$/.test(e.target.value)) onFrom(`${e.target.value}-01`) }}
+            className="h-9 w-40 text-foreground"
+          />
+        </label>
+      )}
       <label className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-        Up to
+        {mode === 'custom' ? 'To' : 'Up to'}
         <Input
           type="month" aria-label="Up to month" value={to ? to.slice(0, 7) : ''} disabled={to === null}
           onChange={(e) => { if (/^\d{4}-\d{2}$/.test(e.target.value)) onTo(`${e.target.value}-01`) }}
@@ -136,6 +146,7 @@ export function ManagerCoverageTab({ month, lines, filters, onFilters }: Props) 
   const [shift, setShift] = useState<CoverShift>('ALL')
   /** The "up to" month (YYYY-MM-01); null until the latest month with data has been looked up. */
   const [to, setTo] = useState<string | null>(null)
+  const [from, setFrom] = useState<string | null>(null)
   const [sort, setSort] = useState<SortState>({ id: 'rep', desc: false })
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [modal, setModal] = useState<CoverRow | null>(null)
@@ -158,7 +169,7 @@ export function ManagerCoverageTab({ month, lines, filters, onFilters }: Props) 
     return () => { cancelled = true }
   }, [month])
 
-  const range = useMemo(() => periodRange(mode, to ?? month), [mode, to, month])
+  const range = useMemo(() => periodRange(mode, to ?? month, from), [mode, to, month, from])
   const label = periodText(range.from, range.to)
   const pending = to === null
   const cover = useAsync(pending ? 'report:cover:pending' : `report:cover:${range.from}:${range.to}:${shift}`, () => (pending ? Promise.resolve([] as CoverRow[]) : fetchManagerCoverage(range.from, range.to, shift)))
@@ -245,7 +256,7 @@ export function ManagerCoverageTab({ month, lines, filters, onFilters }: Props) 
           canExport={rows.length > 0} onXlsx={exportXlsx} onCsv={exportCsv}
           searchLabel="Search rep name or code" searchPlaceholder="Rep name or code…"
         >
-          <PeriodControls mode={mode} onMode={setMode} to={to} onTo={setTo} shift={shift} onShift={setShift} />
+          <PeriodControls mode={mode} onMode={setMode} from={from} onFrom={setFrom} to={to} onTo={setTo} shift={shift} onShift={setShift} />
         </ReportToolbar>
       </div>
 
